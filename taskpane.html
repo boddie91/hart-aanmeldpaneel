@@ -268,7 +268,7 @@ const PDFJS=[['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js
 const GRAPH='https://graph.microsoft.com/v1.0';
 const TABLE='tblCaseload', STEPTABLE='tblStappen', SHEET_SET='Instellingen', SHEET_CASE='Caseload';
 const FOLDER='Aanmeldingen verwerkt';
-const COL={naam:'Voornaam',beh:'Behandelaar',datum:'Datum aanmelding',intake:'Datum intake',ses:'Aantal behandelingen',start:'Startdatum traject',eind:'Verwachte einddatum',james:'Cliëntnr James',wg:'Via werkgever',ba:'Via bedrijfsarts',ov:'Via anders',dl:'Deadline volgende stap',mail:'Link aanmeldmail',afz:'Afzender aanmelding',msg:'Bericht-ID',toew:'Datum toewijzing',extra:'Extra taken',ritme:'Ritme (dagen)',gehad:'Sessies gehad',lastses:'Laatste sessie',pas:'Passief',pasd:'Passief sinds'};
+const COL={naam:'Voornaam',beh:'Behandelaar',datum:'Datum aanmelding',intake:'Datum intake',ses:'Aantal behandelingen',start:'Startdatum traject',eind:'Verwachte einddatum',james:'Cliëntnr James',wg:'Via werkgever',ba:'Via bedrijfsarts',ov:'Via anders',dl:'Deadline volgende stap',mail:'Link aanmeldmail',afz:'Afzender aanmelding',msg:'Bericht-ID',toew:'Datum toewijzing',extra:'Extra taken',ritme:'Ritme (dagen)',sesdates:'Sessiedatums',gehad:'Sessies gehad',lastses:'Laatste sessie',pas:'Passief',pasd:'Passief sinds'};
 const S_OFF='Offerte verzonden',S_AKK='Offerte akkoord',S_AANTAL='Aantal behandelingen bepaald',S_LAATSTE='Laatste behandeling geweest',S_NAAR='Aanmelding naar behandelaar',S_INTAKE='Intake gepland',S_UPLOAD='Formulieren in James',S_AF='Afgerond';
 const PHASES=['Aanmeldingsfase','Intakefase','Startfase','Behandelingsfase','Afrondingsfase'];
 const VIA=[['wg','Werkgever'],['ba','Bedrijfsarts'],['ov','Anders']];
@@ -295,7 +295,7 @@ const DEMO_STEPS=[
 function demoLoad(){
   STEPS=DEMO_STEPS;SHARED='';MAP='Aanmeldingen';MAPOWNER='';T=['Susanne','Jasmijn'];cap={Susanne:6,Jasmijn:10};mail={Susanne:{addr:'',row:2},Jasmijn:{addr:'',row:3}};
   const mk=(row,naam,beh,ba,ago,n,eind)=>{const c={row,naam,beh,datum:add(today,-ago),intakeDatum:'',sessies:'',start:'',eind:eind!=null?add(today,eind):'',jamesNr:'',
-    via:{wg:true,ba:!!ba,ov:false},dl:'',mailId:'',passief:false,pasDatum:'',ritme:14,gehad:0,lastSes:'',done:{},doneDate:{}};
+    via:{wg:true,ba:!!ba,ov:false},dl:'',mailId:'',passief:false,pasDatum:'',ritme:0,sesDates:[],gehad:0,lastSes:'',done:{},doneDate:{}};
     let d=c.datum;STEPS.filter(s=>!s.ba||ba).slice(0,n).forEach(s=>{d=add(d,2);if(d>today)d=today;c.done[s.k]=true;c.doneDate[s.k]=d});
     if(c.done['Intake gepland'])c.intakeDatum=add(c.doneDate['Intake gepland'],7);if(c.done['Aantal behandelingen bepaald'])c.sessies=12;
     if(c.done['1e behandeling gepland'])c.start=add(c.doneDate['1e behandeling gepland'],5);c.toegewezen=c.doneDate[S_NAAR]||'';c.extra=[];return c};
@@ -384,7 +384,7 @@ async function loadAll(){
     const c={row:start.row+1+i,naam:String(v(COL.naam)).trim(),beh:String(v(COL.beh)).trim(),datum:fromCell(v(COL.datum)),intakeDatum:fromCell(v(COL.intake)),
       sessies:v(COL.ses)===''?'':+v(COL.ses),start:fromCell(v(COL.start)),eind:fromCell(v(COL.eind)),jamesNr:String(v(COL.james)).trim(),
       via:{wg:truthy(v(COL.wg)),ba:truthy(v(COL.ba)),ov:truthy(v(COL.ov))},dl:fromCell(v(COL.dl)),mailId:String(v(COL.mail)).trim(),done:{},doneDate:{}};
-    c.ritme=+v(COL.ritme)||14;c.gehad=+v(COL.gehad)||0;c.lastSes=fromCell(v(COL.lastses));
+    c.ritme=v(COL.ritme)===''?0:+v(COL.ritme);try{c.sesDates=JSON.parse(String(v(COL.sesdates))||'[]')}catch(e){c.sesDates=[]}if(!Array.isArray(c.sesDates))c.sesDates=[];c.gehad=+v(COL.gehad)||0;c.lastSes=fromCell(v(COL.lastses));
     c.afzender=String(v(COL.afz)).trim();c.msgId=String(v(COL.msg)).trim();c.toegewezen=fromCell(v(COL.toew));
     try{c.extra=JSON.parse(String(v(COL.extra))||'[]')}catch(e){c.extra=[]}if(!Array.isArray(c.extra))c.extra=[];
     c.passief=truthy(v(COL.pas));c.pasDatum=fromCell(v(COL.pasd));
@@ -582,7 +582,11 @@ function viewCaseload(){
       return list.length?sec('Aan de slag',busyNow,true,'')+sec('In behandeling',treat,state.sectOpen['In behandeling']!==false,'Op volgorde van verwachte einddatum. Verschijnt bij je to do\'s vanaf 2 weken voor het einde.')+sec('Passief',pas,state.sectOpen['Passief']===true,''):'<p class="empty">Geen cliënten in deze selectie.</p>'})()}</section>`}
 function lastDue(c){const n=+c.sessies,g=+c.gehad||0;if(n&&g>0)return n-g<=1;return !!(c.eind&&c.eind<=add(today,14))}
 function inTreat(c){const n=nextStep(c);return !!(n&&n.k===S_LAATSTE&&!lastDue(c))}
-function calcEind(c){const n=+c.sessies,r=+c.ritme||14,g=+c.gehad||0;if(!n)return '';
+function learned(c){const d=(c.sesDates||[]).slice(-4).sort();if(d.length<3)return null;
+  const iv=d.slice(1).map((x,i)=>Math.round((new Date(x+'T12:00')-new Date(d[i]+'T12:00'))/864e5)).filter(x=>x>0).sort((a,b)=>a-b);
+  if(iv.length<2)return null;return iv[Math.floor((iv.length-1)/2)]}
+const ritmeOf=c=>+c.ritme||learned(c)||14;
+function calcEind(c){const n=+c.sessies,r=ritmeOf(c),g=+c.gehad||0;if(!n)return '';
   if(g>0&&c.lastSes)return add(c.lastSes,Math.max(0,n-g)*r);return c.start?add(c.start,(n-1)*r):''}
 async function recalc(c){const e=calcEind(c);if(e&&e!==c.eind){await setCells(c.row,{[COL.eind]:toSerial(e)});c.eind=e}}
 function sesLine(c,big){if(!c.start&&!(+c.gehad))return '';const n=+c.sessies,g=+c.gehad||0;
@@ -590,9 +594,9 @@ function sesLine(c,big){if(!c.start&&!(+c.gehad))return '';const n=+c.sessies,g=
   return `<span class="ses"><span><b>${g}</b>${n?'/'+n:''} sessies · laatst ${last}</span>${big?`<button data-ses="${c.row}" data-d="-1" aria-label="Sessie terugzetten">−1</button>`:''}<button data-ses="${c.row}" data-d="1" ${big?'data-force="1"':''} aria-label="Sessie registreren voor ${esc(c.naam)}">+1</button></span>`}
 async function bumpSes(row,d,force){const c0=byRow(row);if(!c0)return;
   if(d>0&&c0.lastSes===today&&!force){toast('Vandaag is al een sessie geregistreerd. Toch nog een? Doe dat in het detailscherm.',4500);return}
-  await run(async()=>{await ensureCol(COL.gehad,'');await ensureCol(COL.lastses,'');await ensureCol(COL.ritme,'');const c=byRow(row)||c0;
-    const g=Math.max(0,(+c.gehad||0)+d),last=d>0?today:c.lastSes;
-    await setCells(c.row,{[COL.gehad]:g,[COL.lastses]:last?toSerial(last):''});c.gehad=g;c.lastSes=last;await recalc(c);
+  await run(async()=>{await ensureCol(COL.gehad,'');await ensureCol(COL.lastses,'');await ensureCol(COL.ritme,'');await ensureCol(COL.sesdates,'');const c=byRow(row)||c0;
+    const g=Math.max(0,(+c.gehad||0)+d);const dates=[...(c.sesDates||[])];if(d>0)dates.push(today);else dates.pop();const last=d>0?today:(dates[dates.length-1]||c.lastSes);
+    await setCells(c.row,{[COL.gehad]:g,[COL.lastses]:last?toSerial(last):'',[COL.sesdates]:JSON.stringify(dates.slice(-12))});c.gehad=g;c.lastSes=last;c.sesDates=dates.slice(-12);await recalc(c);
     toast(d>0?`Sessie ${g}${c.sessies?' van '+c.sessies:''} geregistreerd voor ${c.naam}.`:`${c.naam}: teruggezet naar ${g} sessies.`)},()=>{if(state.open)openSheet(state.open)})}
 function card(c){const n=nextStep(c);
   return `<div class="card" role="button" tabindex="0" data-open="${c.row}"><div class="row"><span class="namewrap"><span class="name">${esc(c.naam)}</span>${isTmp(c)?'<span class="chip tmp">Naam nog invullen</span>':''}${c.passief?'<span class="chip pas">Passief</span>':''}</span><span class="ini ${c.beh==='Susanne'?'s':''}" title="${esc(c.beh||'Geen behandelaar')}">${esc((c.beh||'?').charAt(0))}</span></div>
@@ -671,8 +675,9 @@ ${active(c)?`<label class="pasrow" for="s-pas"><input type="checkbox" id="s-pas"
       <div class="field" style="grid-column:1/-1"><label for="s-naam">Voornaam cliënt</label><input id="s-naam" data-f="${COL.naam}" value="${isTmp(c)?'':esc(c.naam)}" placeholder="${esc(c.naam)}">${c.afzender?`<span class="hint">Aanmelding van ${esc(c.afzender)}</span>`:''}</div>
       <div class="field"><label for="s-beh">Behandelaar</label><select id="s-beh" data-f="${COL.beh}"><option value=""></option>${T.map(t=>`<option ${c.beh===t?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
       <div class="field"><label for="s-james">Cliëntnr. James</label><input id="s-james" data-f="${COL.james}" value="${esc(c.jamesNr)}"></div>
-      <div class="field" style="grid-column:1/-1"><span class="fl">Sessies gehad</span><span class="ses"><input type="number" min="0" id="s-gehad" value="${+c.gehad||0}" style="width:56px;padding:3px 6px" aria-label="Aantal sessies gehad">${c.sessies?'van '+c.sessies:''} · laatst <input type="date" id="s-last" value="${c.lastSes||''}" style="padding:3px 6px" aria-label="Datum laatste sessie"><button data-ses="${c.row}" data-d="1" data-force="1" aria-label="Sessie registreren">+1</button></span><span class="hint">Liep het traject al? Vul één keer in hoeveel sessies er geweest zijn. Verandert het ritme, pas dan alleen het ritme aan: de einddatum rekent vanaf de laatste sessie verder.</span></div>
-      <div class="field"><label for="s-ritme">Ritme vanaf nu</label><select id="s-ritme" data-ritme="1" title="Verandert het ritme? Pas het hier aan. De einddatum rekent vanaf de laatste sessie met dit ritme.">${[[7,'Wekelijks'],[14,'Om de week'],[21,'Om de 3 weken'],[28,'Om de 4 weken']].map(([d,l])=>`<option value="${d}" ${(+c.ritme||14)===d?'selected':''}>${l}</option>`).join('')}</select></div>
+      <div class="field" style="grid-column:1/-1"><span class="fl">Sessies gehad</span><span class="ses"><input type="number" min="0" id="s-gehad" value="${+c.gehad||0}" style="width:56px;padding:3px 6px" aria-label="Aantal sessies gehad">${c.sessies?'van '+c.sessies:''} · laatst <input type="date" id="s-last" value="${c.lastSes||''}" style="padding:3px 6px" aria-label="Datum laatste sessie"><button data-ses="${c.row}" data-d="1" data-force="1" aria-label="Sessie registreren">+1</button></span><span class="hint">Liep het traject al? Vul één keer in hoeveel sessies er geweest zijn. Met +1 na elke sessie leert de tool het ritme en rekent de einddatum steeds opnieuw uit.</span></div>
+      <div class="field"><label for="s-ritme">Ritme vanaf nu</label><select id="s-ritme" data-ritme="1" title="Automatisch: de tool leert het ritme uit de geregistreerde sessies. Of kies zelf een vast ritme.">${[[0,'Automatisch'],[7,'Wekelijks'],[14,'Om de week'],[21,'Om de 3 weken'],[28,'Om de 4 weken']].map(([d,l])=>`<option value="${d}" ${(+c.ritme||0)===d?'selected':''}>${l}</option>`).join('')}</select>
+        ${+c.ritme?'':`<span class="hint">${learned(c)?`Geleerd: ongeveer elke ${learned(c)} dagen, uit de laatste sessies.`:'Na 3 geregistreerde sessies leert de tool het ritme. Tot dan: om de week.'}</span>`}</div>
       <div class="field"><label for="s-ses">Aantal behandelingen</label><select id="s-ses" data-f="${COL.ses}" data-num="1"><option value="">Kies…</option>${[5,8,12].map(x=>`<option ${+c.sessies===x?'selected':''}>${x}</option>`).join('')}</select></div>
       <div class="field"><label for="s-intake">Datum intake</label><input id="s-intake" type="date" data-f="${COL.intake}" data-date="1" value="${c.intakeDatum}"></div>
       <div class="field"><label for="s-datum">Datum aanmelding</label><input id="s-datum" type="date" data-f="${COL.datum}" data-date="1" value="${c.datum}"></div>
