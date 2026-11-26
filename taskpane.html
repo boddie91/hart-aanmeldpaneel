@@ -178,6 +178,12 @@ body{padding-block:0 24px}
 .offlist label:has(input:checked){border-color:var(--ok);background:var(--ok-soft)}
 .offlist input{margin-top:3px;accent-color:var(--ok)}
 .offlist .why{display:block;font-size:11.5px;color:var(--ok)}
+.ses{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ses b{color:var(--ink)}
+.ses button{font:inherit;font-size:11px;font-weight:700;line-height:1;border:1px solid var(--line);background:var(--pane);color:var(--accent);border-radius:10px;padding:3px 7px;cursor:pointer}
+.ses button:hover{border-color:var(--accent)}
+.ses .today{color:var(--ok);font-weight:700}
+div.card{cursor:pointer}
 .kind{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:10px;padding:12px}
 .kind .k-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .kind .k-tag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;border-radius:4px;padding:2px 7px;background:var(--chip);color:var(--muted)}
@@ -262,7 +268,7 @@ const PDFJS=[['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js
 const GRAPH='https://graph.microsoft.com/v1.0';
 const TABLE='tblCaseload', STEPTABLE='tblStappen', SHEET_SET='Instellingen', SHEET_CASE='Caseload';
 const FOLDER='Aanmeldingen verwerkt';
-const COL={naam:'Voornaam',beh:'Behandelaar',datum:'Datum aanmelding',intake:'Datum intake',ses:'Aantal behandelingen',start:'Startdatum traject',eind:'Verwachte einddatum',james:'Cliëntnr James',wg:'Via werkgever',ba:'Via bedrijfsarts',ov:'Via anders',dl:'Deadline volgende stap',mail:'Link aanmeldmail',afz:'Afzender aanmelding',msg:'Bericht-ID',toew:'Datum toewijzing',extra:'Extra taken',pas:'Passief',pasd:'Passief sinds'};
+const COL={naam:'Voornaam',beh:'Behandelaar',datum:'Datum aanmelding',intake:'Datum intake',ses:'Aantal behandelingen',start:'Startdatum traject',eind:'Verwachte einddatum',james:'Cliëntnr James',wg:'Via werkgever',ba:'Via bedrijfsarts',ov:'Via anders',dl:'Deadline volgende stap',mail:'Link aanmeldmail',afz:'Afzender aanmelding',msg:'Bericht-ID',toew:'Datum toewijzing',extra:'Extra taken',ritme:'Ritme (dagen)',gehad:'Sessies gehad',lastses:'Laatste sessie',pas:'Passief',pasd:'Passief sinds'};
 const S_OFF='Offerte verzonden',S_AKK='Offerte akkoord',S_AANTAL='Aantal behandelingen bepaald',S_LAATSTE='Laatste behandeling geweest',S_NAAR='Aanmelding naar behandelaar',S_INTAKE='Intake gepland',S_UPLOAD='Formulieren in James',S_AF='Afgerond';
 const PHASES=['Aanmeldingsfase','Intakefase','Startfase','Behandelingsfase','Afrondingsfase'];
 const VIA=[['wg','Werkgever'],['ba','Bedrijfsarts'],['ov','Anders']];
@@ -289,7 +295,7 @@ const DEMO_STEPS=[
 function demoLoad(){
   STEPS=DEMO_STEPS;SHARED='';MAP='Aanmeldingen';MAPOWNER='';T=['Susanne','Jasmijn'];cap={Susanne:6,Jasmijn:10};mail={Susanne:{addr:'',row:2},Jasmijn:{addr:'',row:3}};
   const mk=(row,naam,beh,ba,ago,n,eind)=>{const c={row,naam,beh,datum:add(today,-ago),intakeDatum:'',sessies:'',start:'',eind:eind!=null?add(today,eind):'',jamesNr:'',
-    via:{wg:true,ba:!!ba,ov:false},dl:'',mailId:'',passief:false,pasDatum:'',done:{},doneDate:{}};
+    via:{wg:true,ba:!!ba,ov:false},dl:'',mailId:'',passief:false,pasDatum:'',ritme:14,gehad:0,lastSes:'',done:{},doneDate:{}};
     let d=c.datum;STEPS.filter(s=>!s.ba||ba).slice(0,n).forEach(s=>{d=add(d,2);if(d>today)d=today;c.done[s.k]=true;c.doneDate[s.k]=d});
     if(c.done['Intake gepland'])c.intakeDatum=add(c.doneDate['Intake gepland'],7);if(c.done['Aantal behandelingen bepaald'])c.sessies=12;
     if(c.done['1e behandeling gepland'])c.start=add(c.doneDate['1e behandeling gepland'],5);c.toegewezen=c.doneDate[S_NAAR]||'';c.extra=[];return c};
@@ -378,6 +384,7 @@ async function loadAll(){
     const c={row:start.row+1+i,naam:String(v(COL.naam)).trim(),beh:String(v(COL.beh)).trim(),datum:fromCell(v(COL.datum)),intakeDatum:fromCell(v(COL.intake)),
       sessies:v(COL.ses)===''?'':+v(COL.ses),start:fromCell(v(COL.start)),eind:fromCell(v(COL.eind)),jamesNr:String(v(COL.james)).trim(),
       via:{wg:truthy(v(COL.wg)),ba:truthy(v(COL.ba)),ov:truthy(v(COL.ov))},dl:fromCell(v(COL.dl)),mailId:String(v(COL.mail)).trim(),done:{},doneDate:{}};
+    c.ritme=+v(COL.ritme)||14;c.gehad=+v(COL.gehad)||0;c.lastSes=fromCell(v(COL.lastses));
     c.afzender=String(v(COL.afz)).trim();c.msgId=String(v(COL.msg)).trim();c.toegewezen=fromCell(v(COL.toew));
     try{c.extra=JSON.parse(String(v(COL.extra))||'[]')}catch(e){c.extra=[]}if(!Array.isArray(c.extra))c.extra=[];
     c.passief=truthy(v(COL.pas));c.pasDatum=fromCell(v(COL.pasd));
@@ -573,14 +580,27 @@ function viewCaseload(){
     ${(()=>{const busyNow=list.filter(c=>!c.passief&&!inTreat(c)),treat=list.filter(c=>!c.passief&&inTreat(c)).sort((a,b)=>(a.eind||'9999').localeCompare(b.eind||'9999')),pas=list.filter(c=>c.passief);
       const sec=(t,arr,open,hint)=>arr.length?`<details class="sect" ${open?'open':''} data-sect="${t}"><summary><span class="lbl">${t} · ${arr.length}</span></summary>${hint?`<span class="hint">${hint}</span>`:''}<div class="list">${arr.map(card).join('')}</div></details>`:'';
       return list.length?sec('Aan de slag',busyNow,true,'')+sec('In behandeling',treat,state.sectOpen['In behandeling']!==false,'Op volgorde van verwachte einddatum. Verschijnt bij je to do\'s vanaf 2 weken voor het einde.')+sec('Passief',pas,state.sectOpen['Passief']===true,''):'<p class="empty">Geen cliënten in deze selectie.</p>'})()}</section>`}
-function inTreat(c){const n=nextStep(c);return !!(n&&n.k===S_LAATSTE&&!(c.eind&&c.eind<=add(today,14)))}
+function lastDue(c){const n=+c.sessies,g=+c.gehad||0;if(n&&g>0)return n-g<=1;return !!(c.eind&&c.eind<=add(today,14))}
+function inTreat(c){const n=nextStep(c);return !!(n&&n.k===S_LAATSTE&&!lastDue(c))}
+function calcEind(c){const n=+c.sessies,r=+c.ritme||14,g=+c.gehad||0;if(!n)return '';
+  if(g>0&&c.lastSes)return add(c.lastSes,Math.max(0,n-g)*r);return c.start?add(c.start,(n-1)*r):''}
+async function recalc(c){const e=calcEind(c);if(e&&e!==c.eind){await setCells(c.row,{[COL.eind]:toSerial(e)});c.eind=e}}
+function sesLine(c,big){if(!c.start&&!(+c.gehad))return '';const n=+c.sessies,g=+c.gehad||0;
+  const last=c.lastSes?(c.lastSes===today?'<span class="today">vandaag</span>':fmt(c.lastSes)):'nog geen';
+  return `<span class="ses"><span><b>${g}</b>${n?'/'+n:''} sessies · laatst ${last}</span>${big?`<button data-ses="${c.row}" data-d="-1" aria-label="Sessie terugzetten">−1</button>`:''}<button data-ses="${c.row}" data-d="1" ${big?'data-force="1"':''} aria-label="Sessie registreren voor ${esc(c.naam)}">+1</button></span>`}
+async function bumpSes(row,d,force){const c0=byRow(row);if(!c0)return;
+  if(d>0&&c0.lastSes===today&&!force){toast('Vandaag is al een sessie geregistreerd. Toch nog een? Doe dat in het detailscherm.',4500);return}
+  await run(async()=>{await ensureCol(COL.gehad,'');await ensureCol(COL.lastses,'');await ensureCol(COL.ritme,'');const c=byRow(row)||c0;
+    const g=Math.max(0,(+c.gehad||0)+d),last=d>0?today:c.lastSes;
+    await setCells(c.row,{[COL.gehad]:g,[COL.lastses]:last?toSerial(last):''});c.gehad=g;c.lastSes=last;await recalc(c);
+    toast(d>0?`Sessie ${g}${c.sessies?' van '+c.sessies:''} geregistreerd voor ${c.naam}.`:`${c.naam}: teruggezet naar ${g} sessies.`)},()=>{if(state.open)openSheet(state.open)})}
 function card(c){const n=nextStep(c);
-  return `<button class="card" data-open="${c.row}"><div class="row"><span class="namewrap"><span class="name">${esc(c.naam)}</span>${isTmp(c)?'<span class="chip tmp">Naam nog invullen</span>':''}${c.passief?'<span class="chip pas">Passief</span>':''}</span><span class="ini ${c.beh==='Susanne'?'s':''}" title="${esc(c.beh||'Geen behandelaar')}">${esc((c.beh||'?').charAt(0))}</span></div>
+  return `<div class="card" role="button" tabindex="0" data-open="${c.row}"><div class="row"><span class="namewrap"><span class="name">${esc(c.naam)}</span>${isTmp(c)?'<span class="chip tmp">Naam nog invullen</span>':''}${c.passief?'<span class="chip pas">Passief</span>':''}</span><span class="ini ${c.beh==='Susanne'?'s':''}" title="${esc(c.beh||'Geen behandelaar')}">${esc((c.beh||'?').charAt(0))}</span></div>
     <div class="meta">${inTreat(c)?(c.eind?'in behandeling tot ~'+fmt(c.eind):'in behandeling · <b>einddatum ontbreekt</b>'):(c.eind?'einde ~'+fmt(c.eind):'aangemeld '+fmt(c.datum))}</div>
     <div class="bar">${stepsFor(c).map(s=>`<i class="${c.done[s.k]?'d':''}"></i>`).join('')}</div>
-    <div class="next">${active(c)&&n?`<span class="chip">${PHASES[n.p]}</span> ${esc(n.l)} <span class="chip ${n.w==='S'?'s':'b'}">${esc(owner(c,n))}</span>`:`<span class="chip ok">Afgerond${c.doneDate[S_AF]?' '+fmt(c.doneDate[S_AF]):''}</span>`}</div></button>`}
+    <div class="next">${active(c)&&n?`<span class="chip">${PHASES[n.p]}</span> ${esc(n.l)} <span class="chip ${n.w==='S'?'s':'b'}">${esc(owner(c,n))}</span>`:`<span class="chip ok">Afgerond${c.doneDate[S_AF]?' '+fmt(c.doneDate[S_AF]):''}</span>`}</div>${active(c)?sesLine(c,false):''}</div>`}
 function todoItems(){const out=[];
-  state.clients.filter(active).forEach(c=>{const n=nextStep(c);if(n&&!(n.k===S_LAATSTE&&!(c.eind&&c.eind<=add(today,14))))out.push({c,s:n,d:deadline(c,n),who:owner(c,n)});
+  state.clients.filter(active).forEach(c=>{const n=nextStep(c);if(n&&!(n.k===S_LAATSTE&&!lastDue(c)))out.push({c,s:n,d:deadline(c,n),who:owner(c,n)});
     openExtras(c).forEach(x=>out.push({c,x,d:x.dl||'',who:xOwner(c,x)}))});return out}
 function todoRow(it){const c=it.c;
   if(it.x){const x=it.x;return `<div class="todo"><input type="checkbox" id="tx-${esc(x.id)}" data-xdone="${c.row}" data-id="${esc(x.id)}" aria-label="${esc(x.l)} afvinken">
@@ -651,6 +671,8 @@ ${active(c)?`<label class="pasrow" for="s-pas"><input type="checkbox" id="s-pas"
       <div class="field" style="grid-column:1/-1"><label for="s-naam">Voornaam cliënt</label><input id="s-naam" data-f="${COL.naam}" value="${isTmp(c)?'':esc(c.naam)}" placeholder="${esc(c.naam)}">${c.afzender?`<span class="hint">Aanmelding van ${esc(c.afzender)}</span>`:''}</div>
       <div class="field"><label for="s-beh">Behandelaar</label><select id="s-beh" data-f="${COL.beh}"><option value=""></option>${T.map(t=>`<option ${c.beh===t?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
       <div class="field"><label for="s-james">Cliëntnr. James</label><input id="s-james" data-f="${COL.james}" value="${esc(c.jamesNr)}"></div>
+      <div class="field" style="grid-column:1/-1"><span class="fl">Sessies gehad</span><span class="ses"><input type="number" min="0" id="s-gehad" value="${+c.gehad||0}" style="width:56px;padding:3px 6px" aria-label="Aantal sessies gehad">${c.sessies?'van '+c.sessies:''} · laatst <input type="date" id="s-last" value="${c.lastSes||''}" style="padding:3px 6px" aria-label="Datum laatste sessie"><button data-ses="${c.row}" data-d="1" data-force="1" aria-label="Sessie registreren">+1</button></span><span class="hint">Liep het traject al? Vul één keer in hoeveel sessies er geweest zijn, dan rekent de tool de einddatum uit.</span></div>
+      <div class="field"><label for="s-ritme">Ritme</label><select id="s-ritme" data-ritme="1">${[[7,'Wekelijks'],[14,'Om de week'],[21,'Om de 3 weken'],[28,'Om de 4 weken']].map(([d,l])=>`<option value="${d}" ${(+c.ritme||14)===d?'selected':''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label for="s-ses">Aantal behandelingen</label><select id="s-ses" data-f="${COL.ses}" data-num="1"><option value="">Kies…</option>${[5,8,12].map(x=>`<option ${+c.sessies===x?'selected':''}>${x}</option>`).join('')}</select></div>
       <div class="field"><label for="s-intake">Datum intake</label><input id="s-intake" type="date" data-f="${COL.intake}" data-date="1" value="${c.intakeDatum}"></div>
       <div class="field"><label for="s-datum">Datum aanmelding</label><input id="s-datum" type="date" data-f="${COL.datum}" data-date="1" value="${c.datum}"></div>
@@ -674,7 +696,8 @@ ${active(c)?`<label class="pasrow" for="s-pas"><input type="checkbox" id="s-pas"
   </div>`;
   $('#pane').appendChild(el);
   el.querySelector('#close').onclick=()=>{state.open=null;state.addAt=null;el.remove();render()};
-  const save=(obj,local)=>run(async()=>{await setCells(c.row,obj);local();},()=>openSheet(c.row));
+  const save=(obj,local,noCalc)=>run(async()=>{await setCells(c.row,obj);local();if(!noCalc)await recalc(c)},()=>openSheet(c.row));
+  el.querySelector('[data-ritme]')?.addEventListener('change',e=>{const v=+e.target.value;run(async()=>{await ensureCol(COL.ritme,'');const cc=byRow(c.row)||c;await setCells(cc.row,{[COL.ritme]:v});cc.ritme=v;c.ritme=v;await recalc(cc);c.eind=cc.eind},()=>openSheet(c.row))});
   el.querySelectorAll('[data-step]').forEach(cb=>cb.onchange=()=>{const k=cb.dataset.step,on=cb.checked;
     if(k===S_AF&&on){closeClient(c);return}
     save({[k]:on,['Datum: '+k]:on?toSerial(today):'',[COL.dl]:''},()=>{c.done[k]=on;c.doneDate[k]=on?today:'';c.dl=''})});
@@ -697,9 +720,13 @@ ${active(c)?`<label class="pasrow" for="s-pas"><input type="checkbox" id="s-pas"
   const keyOf={[COL.naam]:'naam',[COL.beh]:'beh',[COL.james]:'jamesNr',[COL.ses]:'sessies',[COL.intake]:'intakeDatum',[COL.datum]:'datum',[COL.start]:'start',[COL.eind]:'eind'};
   el.querySelectorAll('.sheet-body [data-f]').forEach(i=>i.onchange=()=>{const f=i.dataset.f,v=i.value;
     if(f===COL.naam&&!v.trim()){i.value='';return}
-    save({[f]:i.dataset.date?toSerial(v):i.dataset.num?(v?+v:''):v},()=>{c[keyOf[f]]=i.dataset.num?(v?+v:''):v})});
+    save({[f]:i.dataset.date?toSerial(v):i.dataset.num?(v?+v:''):v},()=>{c[keyOf[f]]=i.dataset.num?(v?+v:''):v},f===COL.eind)});
   if(c.mailId.startsWith('zoek:')&&!state.demo&&SHARED&&!c.resolving)resolveLink(c);
   el.querySelector('#openMail')?.addEventListener('click',()=>openAanmelding(c));
+  el.querySelectorAll('[data-ses]').forEach(b=>b.onclick=()=>bumpSes(+b.dataset.ses,+b.dataset.d,!!b.dataset.force));
+  const sesSet=()=>{if(busy){setTimeout(sesSet,300);return}const g=Math.max(0,+el.querySelector('#s-gehad').value||0),l=el.querySelector('#s-last').value||'';
+    run(async()=>{await ensureCol(COL.gehad,'');await ensureCol(COL.lastses,'');const cc=byRow(c.row)||c;await setCells(cc.row,{[COL.gehad]:g,[COL.lastses]:l?toSerial(l):''});cc.gehad=g;cc.lastSes=l;await recalc(cc);toast(`${cc.naam}: ${g} sessies${l?', laatst '+fmt(l):''}.`)},()=>openSheet(c.row))};
+  el.querySelector('#s-gehad')?.addEventListener('change',sesSet);el.querySelector('#s-last')?.addEventListener('change',sesSet);
 }
 
 /* ================= acties ================= */
@@ -860,7 +887,8 @@ function bind(){
   $('#bigView')?.addEventListener('click',()=>openViewer(0));
   document.querySelectorAll('.doc .thumbs img').forEach(im=>im.onclick=()=>openViewer(+im.dataset.p));
   document.querySelectorAll('[data-f]').forEach(b=>{if(b.tagName==='BUTTON')b.onclick=()=>{state.filter=b.dataset.f;render()}});
-  document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openSheet(b.dataset.open));
+  document.querySelectorAll('#main [data-ses]').forEach(b=>b.onclick=e=>{e.stopPropagation();bumpSes(+b.dataset.ses,+b.dataset.d,!!b.dataset.force)});
+  document.querySelectorAll('[data-open]').forEach(b=>{b.onclick=()=>openSheet(b.dataset.open);if(b.tagName==='DIV')b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openSheet(b.dataset.open)}}});
   document.querySelectorAll('[data-cap]').forEach(i=>i.onchange=()=>{const t=i.dataset.cap,v=Math.max(0,+i.value||0);
     run(async()=>{await setSetting('B'+mail[t].row,v);cap[t]=v})});
   document.querySelectorAll('[data-done]').forEach(cb=>cb.onchange=()=>{const c=byRow(cb.dataset.done),k=cb.dataset.k;
@@ -883,11 +911,11 @@ function bind(){
   document.querySelectorAll('[data-ho]').forEach(b=>b.onclick=()=>{b.disabled=true;b.querySelector('span').textContent='Bezig…';quickAssign(b.dataset.ho)});
   document.querySelectorAll('[data-openmail]').forEach(b=>b.onclick=()=>{const c=byRow(b.dataset.openmail);if(c)openAanmelding(c)});
   document.querySelectorAll('[data-tses]').forEach(i=>i.onchange=()=>{if(!i.value)return;const c=byRow(i.dataset.tses),v=+i.value,k=S_AANTAL;
-    run(async()=>{await setCells(c.row,{[COL.ses]:v,[k]:true,['Datum: '+k]:toSerial(today),[COL.dl]:''});c.sessies=v;c.done[k]=true;c.doneDate[k]=today;c.dl='';
+    run(async()=>{await setCells(c.row,{[COL.ses]:v,[k]:true,['Datum: '+k]:toSerial(today),[COL.dl]:''});c.sessies=v;c.done[k]=true;c.doneDate[k]=today;c.dl='';await recalc(c);
       const n=nextStep(c);toast(`${c.naam}: ${v} behandelingen.`+(n?` Volgende: ${n.l}.`:''))})});
   document.querySelectorAll('[data-sort]').forEach(b=>b.onclick=()=>{state.sort=b.dataset.sort;render()});
   document.querySelectorAll('[data-tdate]').forEach(i=>i.onchange=()=>{if(!i.value)return;const c=byRow(i.dataset.tdate),v=i.value,k=i.dataset.k,col=i.dataset.col;
-    run(async()=>{await setCells(c.row,{[col]:toSerial(v),[k]:true,['Datum: '+k]:toSerial(today),[COL.dl]:''});if(propOf[col])c[propOf[col]]=v;c.done[k]=true;c.doneDate[k]=today;c.dl='';
+    run(async()=>{await setCells(c.row,{[col]:toSerial(v),[k]:true,['Datum: '+k]:toSerial(today),[COL.dl]:''});if(propOf[col])c[propOf[col]]=v;c.done[k]=true;c.doneDate[k]=today;c.dl='';await recalc(c);
       const n=nextStep(c);toast(`${c.naam}: ${dateLabel(col).toLowerCase()} ${fmt(v)}.`+(n?` Volgende: ${n.l}${deadline(c,n)?', uiterlijk '+fmt(deadline(c,n)):''}.`:''))})});
   document.querySelectorAll('[data-xdone]').forEach(cb=>cb.onchange=()=>{const c=byRow(cb.dataset.xdone),id=cb.dataset.id;
     saveExtras(c,(c.extra||[]).map(x=>x.id===id?{...x,done:today}:x)).then(()=>toast('Extra taak afgevinkt.'))});
