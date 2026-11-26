@@ -184,6 +184,11 @@ body{padding-block:0 24px}
 .ses button:hover{border-color:var(--accent)}
 .ses .today{color:var(--ok);font-weight:700}
 div.card{cursor:pointer}
+.tcat{border-top:1px solid var(--line);gap:0}
+.tcat>summary{padding:8px 0}
+.catname{font-weight:700;font-size:13px;display:flex;gap:6px;align-items:center}
+.catname .cnt{font-size:11px;font-weight:700;background:var(--chip);color:var(--muted);border-radius:9px;padding:0 6px;line-height:18px}
+.late-n{color:var(--late);font-weight:700;font-size:11.5px}
 .kind{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:10px;padding:12px}
 .kind .k-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .kind .k-tag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;border-radius:4px;padding:2px 7px;background:var(--chip);color:var(--muted)}
@@ -350,7 +355,7 @@ async function g(path,opt={}){
 let file=null;               // {driveId,itemId,name}
 let H=[],start={col:0,row:1}; // kopregel tabel, linksboven
 let STEPS=[],T=[],cap={},mail={},setHdr=[],SHARED='',MAP='',MAPOWNER='';
-const state={sectOpen:{},offDone:{},sort:'deadline',autoFor:null,demo:false,tab:'nieuw',me:'',filter:'',showDone:false,clients:[],draft:null,open:null,err:null,loading:true};
+const state={tview:'cat',tcatOpen:{},sectOpen:{},offDone:{},sort:'deadline',autoFor:null,demo:false,tab:'nieuw',me:'',filter:'',showDone:false,clients:[],draft:null,open:null,err:null,loading:true};
 const wb=p=>`/drives/${file.driveId}/items/${file.itemId}/workbook${p}`;
 
 async function linkFile(url){
@@ -369,7 +374,7 @@ async function loadAll(){
     const dc=si('Datum vastleggen in')>=0?String(r[si('Datum vastleggen in')]||'').trim():(k===S_INTAKE?COL.intake:'');
     return{k,l:String(r[si('Taak in de toepassing')]||k),p:Math.max(0,PHASES.indexOf(String(r[si('Fase')]).trim())),
       w:String(r[si('Wie')]).trim()==='Susanne'?'S':'B',t:tv===''||tv==null?null:+tv,unit:si('Eenheid')>=0&&/werk/i.test(String(r[si('Eenheid')]))?'w':'d',dateCol:dc,
-      base:base.includes('aanmeld')?'aanmelding':base.includes('toewijz')?'toewijzing':base.includes('intake')?'intake':/1e|eerste|start/.test(base)?'start':base.includes('eind')?'eind':'vorige',ba:truthy(r[si('Alleen bij bedrijfsarts')])}});
+      base:base.includes('aanmeld')?'aanmelding':base.includes('toewijz')?'toewijzing':base.includes('intake')?'intake':/1e|eerste|start/.test(base)?'start':base.includes('eind')?'eind':'vorige',ba:truthy(r[si('Alleen bij bedrijfsarts')]),cat:si('Categorie')>=0?String(r[si('Categorie')]||'').trim():''}});
   // instellingen
   setHdr=se.values[0];T=[];cap={};mail={};SHARED='';
   MAP='';MAPOWNER='';se.values.forEach(r=>{const a=String(r[0]),b=String(r[1]||'').trim();if(/gedeeld postvak/i.test(a))SHARED=b;else if(/gedeelde map/i.test(a))MAP=b;else if(/postvak van|eigenaar/i.test(a))MAPOWNER=b});
@@ -606,12 +611,20 @@ function card(c){const n=nextStep(c);
 function todoItems(){const out=[];
   state.clients.filter(active).forEach(c=>{const n=nextStep(c);if(n&&!(n.k===S_LAATSTE&&!lastDue(c)))out.push({c,s:n,d:deadline(c,n),who:owner(c,n)});
     openExtras(c).forEach(x=>out.push({c,x,d:x.dl||'',who:xOwner(c,x)}))});return out}
+const CATS=['Gegevens','Offertes','Plannen','Behandelplan','Terugkoppelingen','Afronding','Overig'];
+const CAT_OF={'Aanmelding naar behandelaar':'Gegevens','Cliënt in James':'Gegevens','Toestemmingsformulier volledig':'Gegevens','Formulieren in James':'Gegevens','Intake in James':'Gegevens',
+  'Intake gepland':'Plannen','Bevestigingsmail intake verzonden':'Plannen','1e behandeling gepland':'Plannen',
+  'Behandelplan + doelen':'Behandelplan','Aantal behandelingen bepaald':'Behandelplan',
+  'Offerte verzonden':'Offertes','Offerte akkoord':'Offertes',
+  'Bedrijfsarts ingelicht behandeldoel':'Terugkoppelingen','Bedrijfsarts ingelicht afronding':'Terugkoppelingen',
+  'Laatste behandeling geweest':'Afronding','Afgerond':'Afronding'};
+const catOf=it=>it.x?'Overig':((it.s.cat&&CATS.includes(it.s.cat))?it.s.cat:(CAT_OF[it.s.k]||'Overig'));
 function todoRow(it){const c=it.c;
   if(it.x){const x=it.x;return `<div class="todo"><input type="checkbox" id="tx-${esc(x.id)}" data-xdone="${c.row}" data-id="${esc(x.id)}" aria-label="${esc(x.l)} afvinken">
-    <div class="t"><b>${esc(x.l)} <span class="chip">extra</span> ${dlChip(it.d)}</b><span class="meta">${esc(c.naam)} · ${esc(c.beh)}</span></div><button data-open="${c.row}">Open</button></div>`}
+    <div class="t"><b>${esc(x.l)} <span class="chip">extra</span> ${dlChip(it.d)}</b><span class="meta">${esc(c.naam)}${state.filter==='Alle'?' · '+esc(c.beh):''}</span></div><button data-open="${c.row}">Open</button></div>`}
   const n=it.s;
   return `<div class="todo"><input type="checkbox" id="td-${c.row}" data-done="${c.row}" data-k="${esc(n.k)}" aria-label="${esc(n.l)} afvinken" ${n.dateCol||n.k===S_AANTAL?'disabled title="Kies hieronder"':''}>
-    <div class="t"><b>${esc(n.l)} ${dlChip(it.d)}</b><span class="meta">${esc(c.naam)}${c.afzender&&isTmp(c)?' · van '+esc(c.afzender):''} · ${esc(c.beh)} · ${PHASES[n.p]}${c.passief?' · passief':''}</span>
+    <div class="t"><b>${esc(n.l)} ${dlChip(it.d)}</b><span class="meta">${esc(c.naam)}${c.afzender&&isTmp(c)?' · van '+esc(c.afzender):''}${state.filter==='Alle'?' · '+esc(c.beh):''}${c.passief?' · passief':''}</span>
     ${isTmp(c)&&it.who!=='Susanne'?`<span class="namefix"><input id="tn-${c.row}" data-tname="${c.row}" placeholder="Voornaam cliënt invullen" aria-label="Voornaam cliënt"><button class="btn" data-tnsave="${c.row}" style="padding:4px 10px">Opslaan</button></span>`:''}
     ${n.k===S_AANTAL?`<span class="dlrow" style="padding-left:0"><label for="ts-${c.row}">Aantal</label><select id="ts-${c.row}" data-tses="${c.row}"><option value="">Kies…</option><option>5</option><option>8</option><option>12</option></select></span>`:''}
     ${n.dateCol?`<span class="dlrow" style="padding-left:0"><label for="ti-${c.row}">${dateLabel(n.dateCol)}</label><input type="date" id="ti-${c.row}" data-tdate="${c.row}" data-k="${esc(n.k)}" data-col="${esc(n.dateCol)}"></span>`:''}</div>
@@ -622,9 +635,13 @@ function viewTodo(){
     ${c.mailId?`<button class="btn" data-openmail="${c.row}">Open aanmelding</button>`:`<button class="btn" data-open="${c.row}">Bekijk</button>`}</div>`).join('')}</div>`:'';
   const groups=state.filter==='Alle'?[state.me,...T.filter(t=>t!==state.me)]:[state.filter];
   return `<section>${newbox}<div class="filters">${[...T,'Alle'].map(f=>`<button class="pill" data-f="${esc(f)}" aria-pressed="${state.filter===f}">${f==='Alle'?'Iedereen':esc(f)}</button>`).join('')}</div>
+    <div class="sortrow">Indeling: ${[['cat','Per soort'],['datum','Op datum']].map(([k,l])=>`<button class="pill" data-tview="${k}" aria-pressed="${state.tview===k}">${l}</button>`).join('')}</div>
     ${groups.map(gr=>{const mine=items.filter(x=>x.who===gr).sort((a,b)=>(a.d||'9').localeCompare(b.d||'9'));const late=mine.filter(x=>x.d&&x.d<today).length;
-      return `<div class="group"><div class="lbl">${gr===state.me?'Mijn to do\'s':esc(gr)} · ${mine.length}${late?` · ${late} te laat`:''}</div>
-      ${mine.length?mine.map(todoRow).join(''):'<p class="empty">Niets openstaand.</p>'}</div>`}).join('')}</section>`}
+      const head=`<div class="lbl">${gr===state.me?'Mijn to do\'s':esc(gr)} · ${mine.length}${late?` · <span class="late-n">${late} te laat</span>`:''}</div>`;
+      if(!mine.length)return `<div class="group">${head}<p class="empty">Niets openstaand.</p></div>`;
+      if(state.tview==='datum')return `<div class="group">${head}${mine.map(todoRow).join('')}</div>`;
+      return `<div class="group">${head}${CATS.map(cat=>{const arr=mine.filter(x=>catOf(x)===cat);if(!arr.length)return '';const lt=arr.filter(x=>x.d&&x.d<today).length,key=gr+'|'+cat;
+        return `<details class="sect tcat" ${state.tcatOpen[key]===false?'':'open'} data-tcat="${esc(key)}"><summary><span class="catname">${cat} <span class="cnt">${arr.length}</span>${lt?` <span class="late-n">${lt} te laat</span>`:''}</span></summary>${arr.map(todoRow).join('')}</details>`}).join('')}</div>`}).join('')}</section>`}
 
 function extrasAfter(c,k){
   const xs=(c.extra||[]).filter(x=>k===null?!STEPS.some(s=>s.k===x.after):x.after===k);
@@ -905,6 +922,8 @@ function bind(){
   document.querySelectorAll('[data-tname]').forEach(i=>i.onkeydown=e=>{if(e.key==='Enter')document.querySelector(`[data-tnsave="${i.dataset.tname}"]`).click()});
   $('#quick')?.addEventListener('click',()=>startDraft('',null));
   $('#detailAtt')?.addEventListener('click',fromMail);
+  document.querySelectorAll('[data-tview]').forEach(b=>b.onclick=()=>{state.tview=b.dataset.tview;render()});
+  document.querySelectorAll('[data-tcat]').forEach(d=>d.addEventListener('toggle',()=>{state.tcatOpen[d.dataset.tcat]=d.open}));
   document.querySelectorAll('[data-sect]').forEach(d=>d.addEventListener('toggle',()=>{state.sectOpen[d.dataset.sect]=d.open}));
   $('#offNo')?.addEventListener('click',()=>{notOffer[curId()]=true;render()});
   $('#offOk')?.addEventListener('click',()=>{const rows=[...document.querySelectorAll('[data-offc]:checked')].map(x=>+x.dataset.offc);
