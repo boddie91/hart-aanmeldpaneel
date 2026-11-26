@@ -167,6 +167,17 @@ body{padding-block:0 24px}
 .ini.s{background:var(--sun-soft);color:var(--sun)}
 .namewrap{display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-width:0}
 .sortrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.sect{display:flex;flex-direction:column;gap:8px}
+.sect>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:4px 0}
+.sect>summary::-webkit-details-marker{display:none}
+.sect>summary::after{content:"▾";color:var(--muted);font-size:12px}
+.sect:not([open])>summary::after{content:"▸"}
+.k-tag.of{background:var(--ok-soft);color:var(--ok)}
+.offlist{display:flex;flex-direction:column;gap:6px}
+.offlist label{display:flex;gap:9px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer;font-size:13px}
+.offlist label:has(input:checked){border-color:var(--ok);background:var(--ok-soft)}
+.offlist input{margin-top:3px;accent-color:var(--ok)}
+.offlist .why{display:block;font-size:11.5px;color:var(--ok)}
 .kind{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:10px;padding:12px}
 .kind .k-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .kind .k-tag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;border-radius:4px;padding:2px 7px;background:var(--chip);color:var(--muted)}
@@ -252,7 +263,7 @@ const GRAPH='https://graph.microsoft.com/v1.0';
 const TABLE='tblCaseload', STEPTABLE='tblStappen', SHEET_SET='Instellingen', SHEET_CASE='Caseload';
 const FOLDER='Aanmeldingen verwerkt';
 const COL={naam:'Voornaam',beh:'Behandelaar',datum:'Datum aanmelding',intake:'Datum intake',ses:'Aantal behandelingen',start:'Startdatum traject',eind:'Verwachte einddatum',james:'Cliëntnr James',wg:'Via werkgever',ba:'Via bedrijfsarts',ov:'Via anders',dl:'Deadline volgende stap',mail:'Link aanmeldmail',afz:'Afzender aanmelding',msg:'Bericht-ID',toew:'Datum toewijzing',extra:'Extra taken',pas:'Passief',pasd:'Passief sinds'};
-const S_AANTAL='Aantal behandelingen bepaald',S_LAATSTE='Laatste behandeling geweest',S_NAAR='Aanmelding naar behandelaar',S_INTAKE='Intake gepland',S_UPLOAD='Formulieren in James',S_AF='Afgerond';
+const S_OFF='Offerte verzonden',S_AKK='Offerte akkoord',S_AANTAL='Aantal behandelingen bepaald',S_LAATSTE='Laatste behandeling geweest',S_NAAR='Aanmelding naar behandelaar',S_INTAKE='Intake gepland',S_UPLOAD='Formulieren in James',S_AF='Afgerond';
 const PHASES=['Aanmeldingsfase','Intakefase','Startfase','Behandelingsfase','Afrondingsfase'];
 const VIA=[['wg','Werkgever'],['ba','Bedrijfsarts'],['ov','Anders']];
 
@@ -333,7 +344,7 @@ async function g(path,opt={}){
 let file=null;               // {driveId,itemId,name}
 let H=[],start={col:0,row:1}; // kopregel tabel, linksboven
 let STEPS=[],T=[],cap={},mail={},setHdr=[],SHARED='',MAP='',MAPOWNER='';
-const state={sort:'deadline',autoFor:null,demo:false,tab:'nieuw',me:'',filter:'',showDone:false,clients:[],draft:null,open:null,err:null,loading:true};
+const state={sectOpen:{},offDone:{},sort:'deadline',autoFor:null,demo:false,tab:'nieuw',me:'',filter:'',showDone:false,clients:[],draft:null,open:null,err:null,loading:true};
 const wb=p=>`/drives/${file.driveId}/items/${file.itemId}/workbook${p}`;
 
 async function linkFile(url){
@@ -474,13 +485,25 @@ function recent(){
     <div class="next">${d} van ${a.length} verwerkt · ${esc(n.l)} ${dlChip(deadline(c,n))}</div></button>`}).join(''):'<p class="empty">Alle aanmeldingen zijn verwerkt.</p>'}</div>`}
 const kindCache={};
 const curId=()=>{const it=curItem();return it?(it.internetMessageId||it.itemId||''):''};
+const notOffer={};
 function mailKind(){const it=curItem();if(!it)return 'none';if(assignedFor())return 'done';
+  if(!notOffer[curId()]&&isOfferMail()&&(offerCands().length||state.offDone[curId()]))return 'offerte';
   if((it.attachments||[]).some(a=>!a.isInline&&isAtt(a)))return 'att';
   const head=[it.subject,it.from&&it.from.emailAddress,it.from&&it.from.displayName,it.sender&&it.sender.emailAddress].join(' ');
   if(/zivver|veilig bericht/i.test(head)||kindCache[curId()]==='zivver')return 'zivver';
   return 'other'}
 function detectBody(){const it=curItem(),id=curId();if(!it||!id||id in kindCache||!it.body||!it.body.getAsync)return;kindCache[id]='?';
-  it.body.getAsync('text',r=>{kindCache[id]=r.status==='succeeded'&&/zivver/i.test(r.value||'')?'zivver':'no';if(kindCache[id]==='zivver'&&state.tab==='nieuw'&&!state.draft&&curId()===id)render()})}
+  it.body.getAsync('text',r=>{const t=r.status==='succeeded'?(r.value||''):'';bodyCache[id]=t.slice(0,20000);kindCache[id]=/zivver/i.test(t)?'zivver':'no';
+    if((kindCache[id]==='zivver'||isOfferMail())&&state.tab==='nieuw'&&!state.draft&&curId()===id)setTimeout(render,0)})}
+const bodyCache={};
+function mailText(){const it=curItem();return it?[it.subject||'',bodyCache[curId()]||''].join('\n'):''}
+function isOfferMail(){const t=mailText();return /offerte|opdrachtbevestiging/i.test(t)&&/akkoord|goedgekeurd|goedkeuring|getekend|ondertekend|accepteren|geaccepteerd|bevestig/i.test(t)}
+function offerCands(){const t=mailText().toLowerCase(),it=curItem(),from=it&&it.from?((it.from.displayName||'')+' '+(it.from.emailAddress||'')).toLowerCase():'';
+  return state.clients.filter(c=>active(c)&&STEPS.some(s=>s.k===S_AKK)&&!c.done[S_AKK]&&(c.done[S_OFF]||(nextStep(c)||{}).k===S_AKK)).map(c=>{
+    let score=0,why=[];
+    if(!isTmp(c)&&c.naam.length>2&&new RegExp('\\b'+c.naam.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b').test(t)){score+=3;why.push('naam staat in de mail')}
+    if(c.afzender&&from&&(from.includes(c.afzender.toLowerCase())||c.afzender.toLowerCase().includes((it.from.displayName||'').toLowerCase()||'@@'))){score+=2;why.push('zelfde afzender als de aanmelding')}
+    return{c,score,why}}).sort((a,b)=>b.score-a.score||(a.c.doneDate[S_OFF]||'').localeCompare(b.c.doneDate[S_OFF]||''))}
 const dropZone=()=>`<div class="drop" id="drop" tabindex="0" role="button" aria-label="Kies of sleep een aanmelding"><strong>Sleep hier de bijlage</strong><small>Word of pdf. Of klik om een bestand te kiezen</small><input type="file" id="file" accept=".pdf,.docx,.doc,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword" hidden></div>`;
 const footnote=()=>`<div class="footnote"><span>De bijlage wordt alleen in dit paneel uitgelezen en getoond, en nergens opgeslagen.</span><span>In Excel komen alleen de voornaam, via wie de aanmelding loopt, de behandelaar en de voortgang. James blijft het dossier.</span></div>`;
 function viewNew(){
@@ -491,6 +514,13 @@ function viewNew(){
     let top;
     if(k==='none')top=`<div class="kind"><div class="k-head"><span class="k-tag">Geen mail geopend</span></div><p>Open de aanmeldmail. De tool ziet zelf of het een Zivver-bericht is of een mail met bijlage.</p>
       <details class="more"><summary>Aanmelding zonder mail toevoegen</summary>${dropZone()}<button class="btn" id="manual" style="margin-top:8px">Zonder bijlage invullen</button></details></div>`;
+    else if(k==='offerte'){const cs=offerCands(),done=state.offDone[curId()];const best=cs.length&&cs[0].score>0?cs[0].c.row:null;
+      top=`<div class="kind"><div class="k-head"><span class="k-tag of">Akkoord op offerte?</span></div>${subj}
+        ${done?`<div class="done-banner"><span>✓ Akkoord afgevinkt voor <b>${esc(done)}</b>.</span></div>`:''}
+        ${cs.length?`<p>${best?'Dit lijkt het akkoord voor de aangevinkte cliënt. Klopt dat? Bevestig dan hieronder.':'Voor welke cliënt is dit akkoord? Vink aan en bevestig.'}</p>
+        <div class="offlist">${cs.map(({c,why})=>`<label><input type="checkbox" data-offc="${c.row}" ${c.row===best?'checked':''}><span><b>${esc(c.naam)}</b> · ${esc(c.beh)}${c.doneDate[S_OFF]?' · offerte verstuurd '+fmt(c.doneDate[S_OFF]):''}${why.length?`<span class="why">${why.join(', ')}</span>`:''}</span></label>`).join('')}</div>
+        <button class="btn primary" id="offOk">Akkoord afvinken</button>`:''}
+        <details class="more"><summary>Is dit toch een nieuwe aanmelding?</summary><button class="btn" id="offNo" style="margin-top:6px">Behandel als aanmelding</button></details></div>`}
     else if(k==='done'){const c=assignedFor();top=`<div class="done-banner"><span>✓ Al toegewezen aan <b>${esc(c.beh)}</b> als <b>${esc(c.naam)}</b>, op ${fmt(c.toegewezen||c.datum)}.</span><button class="btn" data-open="${c.row}">Bekijk cliënt</button></div>`}
     else{
       const tag=k==='zivver'?'<span class="k-tag zv">Zivver-bericht</span>':k==='att'?'<span class="k-tag at">Mail met bijlage</span>':'<span class="k-tag">Geen bijlage</span>';
@@ -540,14 +570,17 @@ function viewCaseload(){
   return `<section><div class="phases">${PHASES.map((p,i)=>`<span>${p} <b>${ph(i)}</b></span>`).join('')}</div>
     <div class="filters">${[...T,'Alle'].map(f=>`<button class="pill" data-f="${esc(f)}" aria-pressed="${state.filter===f}">${esc(f)}</button>`).join('')}</div>
     <div class="sortrow">Sorteren: ${[['deadline','Eerst te doen'],['nieuw','Nieuwste'],['naam','Naam']].map(([k,l])=>`<button class="pill" data-sort="${k}" aria-pressed="${state.sort===k}">${l}</button>`).join('')}</div>
-    <div class="list">${list.length?list.map(card).join(''):'<p class="empty">Geen cliënten in deze selectie.</p>'}</div></section>`}
+    ${(()=>{const busyNow=list.filter(c=>!c.passief&&!inTreat(c)),treat=list.filter(c=>!c.passief&&inTreat(c)).sort((a,b)=>(a.eind||'9999').localeCompare(b.eind||'9999')),pas=list.filter(c=>c.passief);
+      const sec=(t,arr,open,hint)=>arr.length?`<details class="sect" ${open?'open':''} data-sect="${t}"><summary><span class="lbl">${t} · ${arr.length}</span></summary>${hint?`<span class="hint">${hint}</span>`:''}<div class="list">${arr.map(card).join('')}</div></details>`:'';
+      return list.length?sec('Aan de slag',busyNow,true,'')+sec('In behandeling',treat,state.sectOpen['In behandeling']!==false,'Op volgorde van verwachte einddatum. Verschijnt bij je to do\'s vanaf 2 weken voor het einde.')+sec('Passief',pas,state.sectOpen['Passief']===true,''):'<p class="empty">Geen cliënten in deze selectie.</p>'})()}</section>`}
+function inTreat(c){const n=nextStep(c);return !!(n&&n.k===S_LAATSTE&&!(c.eind&&c.eind<=add(today,14)))}
 function card(c){const n=nextStep(c);
   return `<button class="card" data-open="${c.row}"><div class="row"><span class="namewrap"><span class="name">${esc(c.naam)}</span>${isTmp(c)?'<span class="chip tmp">Naam nog invullen</span>':''}${c.passief?'<span class="chip pas">Passief</span>':''}</span><span class="ini ${c.beh==='Susanne'?'s':''}" title="${esc(c.beh||'Geen behandelaar')}">${esc((c.beh||'?').charAt(0))}</span></div>
-    <div class="meta">${c.eind?'einde ~'+fmt(c.eind):'aangemeld '+fmt(c.datum)}</div>
+    <div class="meta">${inTreat(c)?(c.eind?'in behandeling tot ~'+fmt(c.eind):'in behandeling · <b>einddatum ontbreekt</b>'):(c.eind?'einde ~'+fmt(c.eind):'aangemeld '+fmt(c.datum))}</div>
     <div class="bar">${stepsFor(c).map(s=>`<i class="${c.done[s.k]?'d':''}"></i>`).join('')}</div>
     <div class="next">${active(c)&&n?`<span class="chip">${PHASES[n.p]}</span> ${esc(n.l)} <span class="chip ${n.w==='S'?'s':'b'}">${esc(owner(c,n))}</span>`:`<span class="chip ok">Afgerond${c.doneDate[S_AF]?' '+fmt(c.doneDate[S_AF]):''}</span>`}</div></button>`}
 function todoItems(){const out=[];
-  state.clients.filter(active).forEach(c=>{const n=nextStep(c);if(n&&!(n.k===S_LAATSTE&&c.eind&&c.eind>add(today,14)))out.push({c,s:n,d:deadline(c,n),who:owner(c,n)});
+  state.clients.filter(active).forEach(c=>{const n=nextStep(c);if(n&&!(n.k===S_LAATSTE&&!(c.eind&&c.eind<=add(today,14))))out.push({c,s:n,d:deadline(c,n),who:owner(c,n)});
     openExtras(c).forEach(x=>out.push({c,x,d:x.dl||'',who:xOwner(c,x)}))});return out}
 function todoRow(it){const c=it.c;
   if(it.x){const x=it.x;return `<div class="todo"><input type="checkbox" id="tx-${esc(x.id)}" data-xdone="${c.row}" data-id="${esc(x.id)}" aria-label="${esc(x.l)} afvinken">
@@ -839,6 +872,13 @@ function bind(){
   document.querySelectorAll('[data-tname]').forEach(i=>i.onkeydown=e=>{if(e.key==='Enter')document.querySelector(`[data-tnsave="${i.dataset.tname}"]`).click()});
   $('#quick')?.addEventListener('click',()=>startDraft('',null));
   $('#detailAtt')?.addEventListener('click',fromMail);
+  document.querySelectorAll('[data-sect]').forEach(d=>d.addEventListener('toggle',()=>{state.sectOpen[d.dataset.sect]=d.open}));
+  $('#offNo')?.addEventListener('click',()=>{notOffer[curId()]=true;render()});
+  $('#offOk')?.addEventListener('click',()=>{const rows=[...document.querySelectorAll('[data-offc]:checked')].map(x=>+x.dataset.offc);
+    if(!rows.length){toast('Vink eerst een cliënt aan.');return}const id=curId();
+    run(async()=>{const names=[];for(const r of rows){const c=byRow(r);if(!c)continue;
+        await setCells(c.row,{[S_AKK]:true,['Datum: '+S_AKK]:toSerial(today),[COL.dl]:''});c.done[S_AKK]=true;c.doneDate[S_AKK]=today;c.dl='';names.push(c.naam)}
+      state.offDone[id]=names.join(', ');toast(`Akkoord op offerte afgevinkt voor ${names.join(', ')}.`,4000)})});
   $('#goNew')?.addEventListener('click',()=>{state.tab='todo';state.filter=state.me;render()});
   document.querySelectorAll('[data-ho]').forEach(b=>b.onclick=()=>{b.disabled=true;b.querySelector('span').textContent='Bezig…';quickAssign(b.dataset.ho)});
   document.querySelectorAll('[data-openmail]').forEach(b=>b.onclick=()=>{const c=byRow(b.dataset.openmail);if(c)openAanmelding(c)});
