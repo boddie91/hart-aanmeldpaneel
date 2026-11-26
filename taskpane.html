@@ -579,7 +579,7 @@ function viewCaseload(){
     <div class="sortrow">Sorteren: ${[['deadline','Eerst te doen'],['nieuw','Nieuwste'],['naam','Naam']].map(([k,l])=>`<button class="pill" data-sort="${k}" aria-pressed="${state.sort===k}">${l}</button>`).join('')}</div>
     ${(()=>{const busyNow=list.filter(c=>!c.passief&&!inTreat(c)),treat=list.filter(c=>!c.passief&&inTreat(c)).sort((a,b)=>(a.eind||'9999').localeCompare(b.eind||'9999')),pas=list.filter(c=>c.passief);
       const sec=(t,arr,open,hint)=>arr.length?`<details class="sect" ${open?'open':''} data-sect="${t}"><summary><span class="lbl">${t} · ${arr.length}</span></summary>${hint?`<span class="hint">${hint}</span>`:''}<div class="list">${arr.map(card).join('')}</div></details>`:'';
-      return list.length?sec('Aan de slag',busyNow,true,'')+sec('In behandeling',treat,state.sectOpen['In behandeling']!==false,'Op volgorde van verwachte einddatum. Verschijnt bij je to do\'s vanaf 2 weken voor het einde.')+sec('Passief',pas,state.sectOpen['Passief']===true,''):'<p class="empty">Geen cliënten in deze selectie.</p>'})()}</section>`}
+      return list.length?sec('Aan de slag',busyNow,true,'')+sec('In behandeling',treat,state.sectOpen['In behandeling']!==false,'Op volgorde van verwachte einddatum. Komt bij je to do\'s bij nog 1 sessie, of 2 weken voor het einde.')+sec('Passief',pas,state.sectOpen['Passief']===true,''):'<p class="empty">Geen cliënten in deze selectie.</p>'})()}</section>`}
 function lastDue(c){const n=+c.sessies,g=+c.gehad||0;if(n&&g>0)return n-g<=1;return !!(c.eind&&c.eind<=add(today,14))}
 function inTreat(c){const n=nextStep(c);return !!(n&&n.k===S_LAATSTE&&!lastDue(c))}
 function learned(c){const d=(c.sesDates||[]).slice(-4).sort();if(d.length<3)return null;
