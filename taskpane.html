@@ -111,12 +111,21 @@ section{display:flex;flex-direction:column;gap:12px}
 .pasrow small{color:var(--muted);font-size:12px}
 .chip.late{background:var(--late-soft);color:var(--late)}
 .chip.today{background:var(--sun-soft);color:var(--sun)}
-.todo{display:flex;gap:10px;align-items:flex-start;border-bottom:1px solid var(--line);padding:10px 0}
+.todo{border-bottom:1px solid var(--line);padding:2px 0}
 .todo:last-child{border-bottom:0}
-.todo input{margin-top:3px;width:17px;height:17px;accent-color:var(--ok);flex:none}
-.todo .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.todo .t b{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.todo button{font:inherit;font-size:12px;background:none;border:0;color:var(--accent);cursor:pointer;padding:0}
+.todo .tl{display:flex;gap:8px;align-items:center;min-height:34px}
+.todo input[type=checkbox]{width:17px;height:17px;accent-color:var(--ok);flex:none;margin:0}
+.todo .pick{flex:none;width:19px;height:19px;border:1.5px solid var(--muted);border-radius:4px;background:none;font-size:11px;line-height:1;padding:0;cursor:pointer;color:var(--muted);display:grid;place-items:center}
+.todo .tt{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:none;border:0;padding:6px 0;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.todo .tt .lab{flex:1;min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:13.5px;line-height:1.3}
+.todo .tt .who{flex:none;max-width:28%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)}
+.todo .dd{flex:none;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:42px;text-align:right}
+.todo .dd.late{color:var(--late);font-weight:700}
+.todo .dd.today{color:var(--sun);font-weight:700}
+.todo .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--sun);margin-right:5px;vertical-align:middle}
+.todo .tx{display:flex;flex-direction:column;gap:8px;align-items:flex-start;padding:2px 0 10px 27px;font-size:12.5px}
+.todo .go{font:inherit;font-size:12.5px;background:none;border:0;color:var(--accent);cursor:pointer;padding:0;font-weight:700}
+.todo.ex{background:linear-gradient(var(--accent-soft),var(--accent-soft)) 0 0/3px 100% no-repeat}
 .group{margin-top:4px}
 .empty{color:var(--muted);text-align:center;padding:24px 8px;font-size:13px}
 .sheet{position:fixed;inset:0;background:var(--pane);display:flex;flex-direction:column;z-index:5}
@@ -372,7 +381,7 @@ async function g(path,opt={}){
 let file=null;               // {driveId,itemId,name}
 let H=[],start={col:0,row:1}; // kopregel tabel, linksboven
 let STEPS=[],T=[],cap={},mail={},setHdr=[],SHARED='',MAP='',MAPOWNER='';
-const state={fOpen:{},gOpen:false,tview:'cat',tcatOpen:{},sectOpen:{},offDone:{},sort:'deadline',autoFor:null,demo:false,tab:'nieuw',me:'',filter:'',showDone:false,clients:[],draft:null,open:null,err:null,loading:true};
+const state={tExp:null,fOpen:{},gOpen:false,tview:'cat',tcatOpen:{},sectOpen:{},offDone:{},sort:'deadline',autoFor:null,demo:false,tab:'nieuw',me:'',filter:'',showDone:false,clients:[],draft:null,open:null,err:null,loading:true};
 const wb=p=>`/drives/${file.driveId}/items/${file.itemId}/workbook${p}`;
 
 async function linkFile(url){
@@ -644,16 +653,20 @@ const CAT_OF={'Aanmelding naar behandelaar':'Gegevens','Cliënt in James':'Gegev
   'Bedrijfsarts ingelicht behandeldoel':'Terugkoppelingen','Bedrijfsarts ingelicht afronding':'Terugkoppelingen',
   'Laatste behandeling geweest':'Afronding','Afgerond':'Afronding'};
 const catOf=it=>it.x?'Overig':((it.s.cat&&CATS.includes(it.s.cat))?it.s.cat:(CAT_OF[it.s.k]||'Overig'));
-function todoRow(it){const c=it.c;
-  if(it.x){const x=it.x;return `<div class="todo"><input type="checkbox" id="tx-${esc(x.id)}" data-xdone="${c.row}" data-id="${esc(x.id)}" aria-label="${esc(x.l)} afvinken">
-    <div class="t"><b>${esc(x.l)} <span class="chip">extra</span> ${dlChip(it.d)}</b><span class="meta">${esc(c.naam)}${state.filter==='Alle'?' · '+esc(c.beh):''}</span></div><button data-open="${c.row}">Open</button></div>`}
-  const n=it.s;
-  return `<div class="todo"><input type="checkbox" id="td-${c.row}-${STEPS.indexOf(n)}" data-done="${c.row}" data-k="${esc(n.k)}" aria-label="${esc(n.l)} afvinken" ${n.dateCol||n.k===S_AANTAL?'disabled title="Kies hieronder"':''}>
-    <div class="t"><b>${esc(n.l)} ${dlChip(it.d)}</b><span class="meta">${esc(c.naam)}${c.afzender&&isTmp(c)?' · van '+esc(c.afzender):''}${state.filter==='Alle'?' · '+esc(c.beh):''}${c.passief?' · passief':''}</span>
-    ${isTmp(c)&&it.who!=='Susanne'?`<span class="namefix"><input id="tn-${c.row}" data-tname="${c.row}" placeholder="Voornaam cliënt invullen" aria-label="Voornaam cliënt"><button class="btn" data-tnsave="${c.row}" style="padding:4px 10px">Opslaan</button></span>`:''}
+function dlShort(d){if(!d)return'';if(d<today)return`<span class="dd late">${fmt(d)}</span>`;if(d===today)return`<span class="dd today">vandaag</span>`;return`<span class="dd">${fmt(d)}</span>`}
+function todoRow(it){const c=it.c,who='';
+  if(it.x){const x=it.x,key='x'+x.id,ex=state.tExp===key;
+    return `<div class="todo ${ex?'ex':''}"><div class="tl"><input type="checkbox" id="tx-${esc(x.id)}" data-xdone="${c.row}" data-id="${esc(x.id)}" aria-label="${esc(x.l)} afvinken">
+    <button class="tt" data-texp="${esc(key)}" aria-expanded="${ex}" title="${esc(x.l)}"><span class="lab">${esc(x.l)}</span><span class="who">${esc(c.naam)}${who}</span>${dlShort(it.d)}</button></div>
+    ${ex?`<div class="tx"><span class="chip">extra taak</span><button class="go" data-open="${c.row}">Open ${esc(c.naam)} →</button></div>`:''}</div>`}
+  const n=it.s,key=c.row+'|'+n.k,ex=state.tExp===key,pick=n.dateCol||n.k===S_AANTAL,fix=isTmp(c)&&it.who!=='Susanne';
+  return `<div class="todo ${ex?'ex':''}"><div class="tl">${pick?`<button class="pick" data-texp="${esc(key)}" aria-label="${esc(n.l)}: ${n.dateCol?'datum kiezen':'aantal kiezen'}">${n.dateCol?'📅':'#'}</button>`:`<input type="checkbox" id="td-${c.row}-${STEPS.indexOf(n)}" data-done="${c.row}" data-k="${esc(n.k)}" aria-label="${esc(n.l)} afvinken">`}
+    <button class="tt" data-texp="${esc(key)}" aria-expanded="${ex}" title="${esc(n.l)}"><span class="lab">${esc(n.l)}</span><span class="who">${fix?'<i class="dot" title="Naam nog invullen"></i>':''}${esc(c.naam)}${who}</span>${dlShort(it.d)}</button></div>
+    ${ex?`<div class="tx">${c.afzender&&isTmp(c)?`<span class="meta">Aanmelding van ${esc(c.afzender)}</span>`:''}
+    ${fix?`<span class="namefix"><input id="tn-${c.row}" data-tname="${c.row}" placeholder="Voornaam cliënt invullen" aria-label="Voornaam cliënt"><button class="btn" data-tnsave="${c.row}" style="padding:4px 10px">Opslaan</button></span>`:''}
     ${n.k===S_AANTAL?`<span class="dlrow" style="padding-left:0"><label for="ts-${c.row}">Aantal</label><select id="ts-${c.row}" data-tses="${c.row}"><option value="">Kies…</option><option>5</option><option>8</option><option>12</option></select></span>`:''}
-    ${n.dateCol?`<span class="dlrow" style="padding-left:0"><label for="ti-${c.row}">${dateLabel(n.dateCol)}</label><input type="date" id="ti-${c.row}" data-tdate="${c.row}" data-k="${esc(n.k)}" data-col="${esc(n.dateCol)}"></span>`:''}</div>
-    <button data-open="${c.row}">Open</button></div>`}
+    ${n.dateCol?`<span class="dlrow" style="padding-left:0"><label for="ti-${c.row}">${dateLabel(n.dateCol)}</label><input type="date" id="ti-${c.row}" data-tdate="${c.row}" data-k="${esc(n.k)}" data-col="${esc(n.dateCol)}"></span>`:''}
+    <button class="go" data-open="${c.row}">Open ${esc(c.naam)} →</button></div>`:''}</div>`}
 function viewTodo(){
   const items=todoItems(),nw=newFor(state.me);
   const newbox=nw.length?`<div class="newbox"><div class="lbl">Nieuw voor jou · ${nw.length}</div>${nw.map(c=>`<div class="item"><span><b>${esc(c.naam)}</b><span class="meta">${c.afzender?'van '+esc(c.afzender)+' · ':''}doorgezet ${fmt(c.toegewezen||c.datum)}</span></span>
@@ -951,6 +964,7 @@ function bind(){
   document.querySelectorAll('[data-tname]').forEach(i=>i.onkeydown=e=>{if(e.key==='Enter')document.querySelector(`[data-tnsave="${i.dataset.tname}"]`).click()});
   $('#quick')?.addEventListener('click',()=>startDraft('',null));
   $('#detailAtt')?.addEventListener('click',fromMail);
+  document.querySelectorAll('[data-texp]').forEach(b=>b.onclick=()=>{state.tExp=state.tExp===b.dataset.texp?null:b.dataset.texp;render();setTimeout(()=>document.querySelector('.todo.ex input:not([type=checkbox]),.todo.ex select')?.focus(),0)});
   document.querySelectorAll('[data-tview]').forEach(b=>b.onclick=()=>{state.tview=b.dataset.tview;render()});
   document.querySelectorAll('[data-tcat]').forEach(d=>d.addEventListener('toggle',()=>{state.tcatOpen[d.dataset.tcat]=d.open}));
   document.querySelectorAll('[data-fmenu]').forEach(d=>d.addEventListener('toggle',()=>{state.fOpen[d.dataset.fmenu]=d.open}));
