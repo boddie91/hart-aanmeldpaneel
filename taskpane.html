@@ -30,9 +30,9 @@ body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:1
 .pane{max-width:420px;margin:0 auto;background:var(--pane);border:1px solid var(--line);border-radius:10px;overflow:hidden;position:relative;min-height:680px}
 header{padding:14px 16px 0;border-bottom:1px solid var(--line)}
 .brand{display:flex;justify-content:space-between;align-items:center;gap:8px}
-h1{font-family:var(--f-display);font-weight:700;font-size:18px;margin:0;letter-spacing:-.01em}
+h1{font-family:var(--f-display);font-weight:700;font-size:15px;margin:0;letter-spacing:-.01em;white-space:nowrap}
 h1 span{color:var(--accent)}
-.who{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.who{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0}
 select,input{font:inherit;color:var(--ink);background:var(--pane);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
 .who select{padding:3px 6px;font-size:12px}
 nav{display:flex;gap:4px;margin-top:12px}
@@ -233,6 +233,23 @@ details.more .drop{margin-top:8px;padding:16px 12px}
 .err code{font-size:11px;word-break:break-all;color:var(--ink);opacity:.75}
 .loading{color:var(--muted);text-align:center;padding:40px 8px;font-size:13px}
 .topbar{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:var(--muted)}
+.topbar.slim{justify-content:flex-end;margin-bottom:-6px}
+.topbar .ic{font-size:15px;line-height:1;padding:2px 4px}
+.fmenu{border:1px solid var(--line);border-radius:8px;padding:0 10px}
+.fmenu>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:7px 0;font-size:12.5px;color:var(--muted)}
+.fmenu>summary::-webkit-details-marker{display:none}
+.fmenu>summary b{color:var(--ink);font-weight:700}
+.fmenu>summary::after{content:"▸";margin-left:auto;font-size:12px}
+.fmenu[open]>summary::after{content:"▾"}
+.fmenu .fbody{display:flex;flex-direction:column;gap:8px;padding:2px 0 10px}
+.gegevens{border:1px solid var(--line);border-radius:8px;padding:0 10px}
+.gegevens>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:8px 0;font-size:13px}
+.gegevens>summary::-webkit-details-marker{display:none}
+.gegevens>summary .gs{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gegevens>summary::after{content:"▸";margin-left:auto;color:var(--muted);font-size:12px}
+.gegevens[open]>summary::after{content:"▾"}
+.gegevens .gbody{display:flex;flex-direction:column;gap:12px;padding:4px 0 12px}
+.next .also{color:var(--muted);font-size:11.5px}
 .topbar button{font:inherit;font-size:11.5px;background:none;border:0;color:var(--accent);cursor:pointer;padding:0}
 .fwd{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:8px;padding:9px 11px}
 .fwd label{display:flex;gap:8px;align-items:flex-start;font-size:13px}
@@ -242,7 +259,7 @@ details.more .drop{margin-top:8px;padding:16px 12px}
 </style>
 </head>
 <body>
-<p class="note" id="note">Gekoppeld aan Excel · wijzigingen gaan direct naar het bestand</p>
+<p class="note" id="note" hidden></p>
 <div class="pane" id="pane">
   <header>
     <div class="brand">
@@ -355,7 +372,7 @@ async function g(path,opt={}){
 let file=null;               // {driveId,itemId,name}
 let H=[],start={col:0,row:1}; // kopregel tabel, linksboven
 let STEPS=[],T=[],cap={},mail={},setHdr=[],SHARED='',MAP='',MAPOWNER='';
-const state={tview:'cat',tcatOpen:{},sectOpen:{},offDone:{},sort:'deadline',autoFor:null,demo:false,tab:'nieuw',me:'',filter:'',showDone:false,clients:[],draft:null,open:null,err:null,loading:true};
+const state={fOpen:{},gOpen:false,tview:'cat',tcatOpen:{},sectOpen:{},offDone:{},sort:'deadline',autoFor:null,demo:false,tab:'nieuw',me:'',filter:'',showDone:false,clients:[],draft:null,open:null,err:null,loading:true};
 const wb=p=>`/drives/${file.driveId}/items/${file.itemId}/workbook${p}`;
 
 async function linkFile(url){
@@ -374,7 +391,7 @@ async function loadAll(){
     const dc=si('Datum vastleggen in')>=0?String(r[si('Datum vastleggen in')]||'').trim():(k===S_INTAKE?COL.intake:'');
     return{k,l:String(r[si('Taak in de toepassing')]||k),p:Math.max(0,PHASES.indexOf(String(r[si('Fase')]).trim())),
       w:String(r[si('Wie')]).trim()==='Susanne'?'S':'B',t:tv===''||tv==null?null:+tv,unit:si('Eenheid')>=0&&/werk/i.test(String(r[si('Eenheid')]))?'w':'d',dateCol:dc,
-      base:base.includes('aanmeld')?'aanmelding':base.includes('toewijz')?'toewijzing':base.includes('intake')?'intake':/1e|eerste|start/.test(base)?'start':base.includes('eind')?'eind':'vorige',ba:truthy(r[si('Alleen bij bedrijfsarts')]),cat:si('Categorie')>=0?String(r[si('Categorie')]||'').trim():''}});
+      base:base.includes('aanmeld')?'aanmelding':base.includes('toewijz')?'toewijzing':base.includes('intake')?'intake':/1e|eerste|start/.test(base)?'start':base.includes('eind')?'eind':'vorige',ba:truthy(r[si('Alleen bij bedrijfsarts')]),...(si('Mag starten na')>=0?{after:String(r[si('Mag starten na')]||'').trim()}:{}),cat:si('Categorie')>=0?String(r[si('Categorie')]||'').trim():''}});
   // instellingen
   setHdr=se.values[0];T=[];cap={};mail={};SHARED='';
   MAP='';MAPOWNER='';se.values.forEach(r=>{const a=String(r[0]),b=String(r[1]||'').trim();if(/gedeeld postvak/i.test(a))SHARED=b;else if(/gedeelde map/i.test(a))MAP=b;else if(/postvak van|eigenaar/i.test(a))MAPOWNER=b});
@@ -414,7 +431,13 @@ async function setSetting(addr,val){if(state.demo)return;await g(wb(`/worksheets
 
 /* ================= logica ================= */
 const stepsFor=c=>STEPS.filter(s=>!s.ba||c.via.ba);
-const nextStep=c=>stepsFor(c).find(s=>!c.done[s.k]);
+// Sommige stappen mogen tegelijk met andere: ze wachten alleen op hun 'anker'-stap.
+const PAR_DEFAULT={'Intake gepland':S_NAAR,'Bevestigingsmail intake verzonden':'Intake gepland','Bedrijfsarts ingelicht behandeldoel':S_AKK};
+const afterOf=s=>s.after!==undefined?s.after:(PAR_DEFAULT[s.k]||'');
+function canStart(c,s,list){const a=afterOf(s);if(a&&list.some(x=>x.k===a))return !!c.done[a];
+  const i=list.indexOf(s);return list.slice(0,i).every(x=>c.done[x.k])}
+const openSteps=c=>{const l=stepsFor(c);return l.filter(s=>!c.done[s.k]&&canStart(c,s,l))};
+const nextStep=c=>openSteps(c)[0]||stepsFor(c).find(s=>!c.done[s.k]);
 const owner=(c,s)=>s.w==='S'?'Susanne':(c.beh||'?');
 const isAf=c=>STEPS.some(s=>s.k===S_AF)?c.done[S_AF]:!nextStep(c);
 const active=c=>!isAf(c);
@@ -447,12 +470,12 @@ function render(){
   $('#me').innerHTML=T.map(t=>`<option ${t===state.me?'selected':''}>${esc(t)}</option>`).join('');
   const mine=todoItems().filter(x=>x.who===state.me);
   $('#todoCount').textContent=mine.length;$('#todoCount').hidden=!mine.length;
-  $('#note').textContent=state.demo?'Testmodus · voorbeeldcliënten · er wordt niets opgeslagen, doorgestuurd of verplaatst':'Gekoppeld aan Excel · wijzigingen gaan direct naar het bestand';
+  $('#note').textContent=state.demo?'Testmodus · voorbeeldcliënten · er wordt niets opgeslagen, doorgestuurd of verplaatst':'';$('#note').hidden=!state.demo;
   $('#note').classList.toggle('demo-banner',state.demo);
   if(!file&&!state.demo){$('#main').innerHTML=viewSetup();bind();return}
   if(state.err){$('#main').innerHTML=viewErr();bind();return}
   if(state.loading){$('#main').innerHTML='<p class="loading">Bezig met laden uit Excel…</p>';return}
-  $('#main').innerHTML=`<div class="topbar">${state.demo?'<span>Testmodus</span><button id="leaveDemo">Testmodus verlaten</button>':`<span>${esc(file.name)}</span><button id="reload">Vernieuwen</button>`}</div>`+({nieuw:viewNew,caseload:viewCaseload,todo:viewTodo}[state.tab])();
+  $('#main').innerHTML=`<div class="topbar${state.demo?'':' slim'}">${state.demo?'<span>Testmodus</span><button id="leaveDemo">Testmodus verlaten</button>':`<span></span><button id="reload" class="ic" title="Vernieuwen" aria-label="Vernieuwen">↻</button>`}</div>`+({nieuw:viewNew,caseload:viewCaseload,todo:viewTodo}[state.tab])();
   bind();if(state.open)openSheet(state.open);
 }
 function viewSetup(){return `<section class="setup">
@@ -573,15 +596,17 @@ function viewNew(){
         ${MAP?'':`<label><input type="checkbox" id="f-move" ${d.move?'checked':''}> Verplaatsen naar de map "${FOLDER}"</label>`}</div>`:''}
       <div style="display:flex;gap:8px"><button class="btn primary" id="assign" style="flex:1">Toewijzen</button><button class="btn" id="cancel">Annuleren</button></div>
     </div>${footnote()}</section>`}
+const fmenu=(id,sum,body)=>`<details class="fmenu" data-fmenu="${id}" ${state.fOpen[id]?'open':''}><summary><span aria-hidden="true">⚲</span> Filter <b>${sum}</b></summary><div class="fbody">${body}</div></details>`;
 function viewCaseload(){
   const act=state.clients.filter(active);
   const dk=c=>{const n=nextStep(c);return (n&&deadline(c,n))||'9999'};
   const cmp={deadline:(a,b)=>dk(a).localeCompare(dk(b)),nieuw:(a,b)=>(b.toegewezen||b.datum||'').localeCompare(a.toegewezen||a.datum||''),naam:(a,b)=>a.naam.localeCompare(b.naam,'nl')}[state.sort]||(()=>0);
   const list=state.clients.filter(c=>state.showDone||active(c)).filter(c=>state.filter==='Alle'||c.beh===state.filter).sort((a,b)=>(active(b)-active(a))||(!!a.passief-!!b.passief)||cmp(a,b));
   const ph=i=>act.filter(c=>c.beh===state.filter||state.filter==='Alle').filter(c=>{const n=nextStep(c);return n&&n.p===i}).length;
-  return `<section><div class="phases">${PHASES.map((p,i)=>`<span>${p} <b>${ph(i)}</b></span>`).join('')}</div>
-    <div class="filters">${[...T,'Alle'].map(f=>`<button class="pill" data-f="${esc(f)}" aria-pressed="${state.filter===f}">${esc(f)}</button>`).join('')}</div>
-    <div class="sortrow">Sorteren: ${[['deadline','Eerst te doen'],['nieuw','Nieuwste'],['naam','Naam']].map(([k,l])=>`<button class="pill" data-sort="${k}" aria-pressed="${state.sort===k}">${l}</button>`).join('')}</div>
+  const SORTS=[['deadline','Eerst te doen'],['nieuw','Nieuwste'],['naam','Naam']];
+  return `<section>${fmenu('case',`${state.filter==='Alle'?'Iedereen':esc(state.filter)} · ${(SORTS.find(x=>x[0]===state.sort)||SORTS[0])[1]}`,
+    `<div class="filters">${[...T,'Alle'].map(f=>`<button class="pill" data-f="${esc(f)}" aria-pressed="${state.filter===f}">${f==='Alle'?'Iedereen':esc(f)}</button>`).join('')}</div>
+    <div class="sortrow">Sorteren: ${SORTS.map(([k,l])=>`<button class="pill" data-sort="${k}" aria-pressed="${state.sort===k}">${l}</button>`).join('')}</div>`)}
     ${(()=>{const busyNow=list.filter(c=>!c.passief&&!inTreat(c)),treat=list.filter(c=>!c.passief&&inTreat(c)).sort((a,b)=>(a.eind||'9999').localeCompare(b.eind||'9999')),pas=list.filter(c=>c.passief);
       const sec=(t,arr,open,hint)=>arr.length?`<details class="sect" ${open?'open':''} data-sect="${t}"><summary><span class="lbl">${t} · ${arr.length}</span></summary>${hint?`<span class="hint">${hint}</span>`:''}<div class="list">${arr.map(card).join('')}</div></details>`:'';
       return list.length?sec('Aan de slag',busyNow,true,'')+sec('In behandeling',treat,state.sectOpen['In behandeling']!==false,'Op volgorde van verwachte einddatum. Komt bij je to do\'s bij nog 1 sessie, of 2 weken voor het einde.')+sec('Passief',pas,state.sectOpen['Passief']===true,''):'<p class="empty">Geen cliënten in deze selectie.</p>'})()}</section>`}
@@ -607,11 +632,11 @@ function card(c){const n=nextStep(c);
   return `<div class="card" role="button" tabindex="0" data-open="${c.row}"><div class="row"><span class="namewrap"><span class="name">${esc(c.naam)}</span>${isTmp(c)?'<span class="chip tmp">Naam nog invullen</span>':''}${c.passief?'<span class="chip pas">Passief</span>':''}</span><span class="ini ${c.beh==='Susanne'?'s':''}" title="${esc(c.beh||'Geen behandelaar')}">${esc((c.beh||'?').charAt(0))}</span></div>
     <div class="meta">${inTreat(c)?(c.eind?'in behandeling tot ~'+fmt(c.eind):'in behandeling · <b>einddatum ontbreekt</b>'):(c.eind?'einde ~'+fmt(c.eind):'aangemeld '+fmt(c.datum))}</div>
     <div class="bar">${stepsFor(c).map(s=>`<i class="${c.done[s.k]?'d':''}"></i>`).join('')}</div>
-    <div class="next">${active(c)&&n?`<span class="chip">${PHASES[n.p]}</span> ${esc(n.l)} <span class="chip ${n.w==='S'?'s':'b'}">${esc(owner(c,n))}</span>`:`<span class="chip ok">Afgerond${c.doneDate[S_AF]?' '+fmt(c.doneDate[S_AF]):''}</span>`}</div>${active(c)?sesLine(c,false):''}</div>`}
+    <div class="next">${active(c)&&n?`<span class="chip">${PHASES[n.p]}</span> ${esc(n.l)} <span class="chip ${n.w==='S'?'s':'b'}">${esc(owner(c,n))}</span>${(()=>{const o=openSteps(c).filter(x=>x!==n&&!(x.k===S_LAATSTE&&!lastDue(c)));return o.length?` <span class="also">+ ${o.length===1?esc(o[0].l):o.length+' taken'}</span>`:''})()}`:`<span class="chip ok">Afgerond${c.doneDate[S_AF]?' '+fmt(c.doneDate[S_AF]):''}</span>`}</div>${active(c)?sesLine(c,false):''}</div>`}
 function todoItems(){const out=[];
-  state.clients.filter(active).forEach(c=>{const n=nextStep(c);if(n&&!(n.k===S_LAATSTE&&!lastDue(c)))out.push({c,s:n,d:deadline(c,n),who:owner(c,n)});
+  state.clients.filter(active).forEach(c=>{openSteps(c).forEach(n=>{if(!(n.k===S_LAATSTE&&!lastDue(c)))out.push({c,s:n,d:deadline(c,n),who:owner(c,n)})});
     openExtras(c).forEach(x=>out.push({c,x,d:x.dl||'',who:xOwner(c,x)}))});return out}
-const CATS=['Gegevens','Offertes','Plannen','Behandelplan','Terugkoppelingen','Afronding','Overig'];
+const CATS=['Plannen','Gegevens','Offertes','Behandelplan','Terugkoppelingen','Afronding','Overig'];
 const CAT_OF={'Aanmelding naar behandelaar':'Gegevens','Cliënt in James':'Gegevens','Toestemmingsformulier volledig':'Gegevens','Formulieren in James':'Gegevens','Intake in James':'Gegevens',
   'Intake gepland':'Plannen','Bevestigingsmail intake verzonden':'Plannen','1e behandeling gepland':'Plannen',
   'Behandelplan + doelen':'Behandelplan','Aantal behandelingen bepaald':'Behandelplan',
@@ -623,7 +648,7 @@ function todoRow(it){const c=it.c;
   if(it.x){const x=it.x;return `<div class="todo"><input type="checkbox" id="tx-${esc(x.id)}" data-xdone="${c.row}" data-id="${esc(x.id)}" aria-label="${esc(x.l)} afvinken">
     <div class="t"><b>${esc(x.l)} <span class="chip">extra</span> ${dlChip(it.d)}</b><span class="meta">${esc(c.naam)}${state.filter==='Alle'?' · '+esc(c.beh):''}</span></div><button data-open="${c.row}">Open</button></div>`}
   const n=it.s;
-  return `<div class="todo"><input type="checkbox" id="td-${c.row}" data-done="${c.row}" data-k="${esc(n.k)}" aria-label="${esc(n.l)} afvinken" ${n.dateCol||n.k===S_AANTAL?'disabled title="Kies hieronder"':''}>
+  return `<div class="todo"><input type="checkbox" id="td-${c.row}-${STEPS.indexOf(n)}" data-done="${c.row}" data-k="${esc(n.k)}" aria-label="${esc(n.l)} afvinken" ${n.dateCol||n.k===S_AANTAL?'disabled title="Kies hieronder"':''}>
     <div class="t"><b>${esc(n.l)} ${dlChip(it.d)}</b><span class="meta">${esc(c.naam)}${c.afzender&&isTmp(c)?' · van '+esc(c.afzender):''}${state.filter==='Alle'?' · '+esc(c.beh):''}${c.passief?' · passief':''}</span>
     ${isTmp(c)&&it.who!=='Susanne'?`<span class="namefix"><input id="tn-${c.row}" data-tname="${c.row}" placeholder="Voornaam cliënt invullen" aria-label="Voornaam cliënt"><button class="btn" data-tnsave="${c.row}" style="padding:4px 10px">Opslaan</button></span>`:''}
     ${n.k===S_AANTAL?`<span class="dlrow" style="padding-left:0"><label for="ts-${c.row}">Aantal</label><select id="ts-${c.row}" data-tses="${c.row}"><option value="">Kies…</option><option>5</option><option>8</option><option>12</option></select></span>`:''}
@@ -634,8 +659,9 @@ function viewTodo(){
   const newbox=nw.length?`<div class="newbox"><div class="lbl">Nieuw voor jou · ${nw.length}</div>${nw.map(c=>`<div class="item"><span><b>${esc(c.naam)}</b><span class="meta">${c.afzender?'van '+esc(c.afzender)+' · ':''}doorgezet ${fmt(c.toegewezen||c.datum)}</span></span>
     ${c.mailId?`<button class="btn" data-openmail="${c.row}">Open aanmelding</button>`:`<button class="btn" data-open="${c.row}">Bekijk</button>`}</div>`).join('')}</div>`:'';
   const groups=state.filter==='Alle'?[state.me,...T.filter(t=>t!==state.me)]:[state.filter];
-  return `<section>${newbox}<div class="filters">${[...T,'Alle'].map(f=>`<button class="pill" data-f="${esc(f)}" aria-pressed="${state.filter===f}">${f==='Alle'?'Iedereen':esc(f)}</button>`).join('')}</div>
-    <div class="sortrow">Indeling: ${[['cat','Per soort'],['datum','Op datum']].map(([k,l])=>`<button class="pill" data-tview="${k}" aria-pressed="${state.tview===k}">${l}</button>`).join('')}</div>
+  return `<section>${newbox}${fmenu('todo',`${state.filter==='Alle'?'Iedereen':esc(state.filter)} · ${state.tview==='datum'?'Op datum':'Per soort'}`,
+    `<div class="filters">${[...T,'Alle'].map(f=>`<button class="pill" data-f="${esc(f)}" aria-pressed="${state.filter===f}">${f==='Alle'?'Iedereen':esc(f)}</button>`).join('')}</div>
+    <div class="sortrow">Indeling: ${[['cat','Per soort'],['datum','Op datum']].map(([k,l])=>`<button class="pill" data-tview="${k}" aria-pressed="${state.tview===k}">${l}</button>`).join('')}</div>`)}
     ${groups.map(gr=>{const mine=items.filter(x=>x.who===gr).sort((a,b)=>(a.d||'9').localeCompare(b.d||'9'));const late=mine.filter(x=>x.d&&x.d<today).length;
       const head=`<div class="lbl">${gr===state.me?'Mijn to do\'s':esc(gr)} · ${mine.length}${late?` · <span class="late-n">${late} te laat</span>`:''}</div>`;
       if(!mine.length)return `<div class="group">${head}<p class="empty">Niets openstaand.</p></div>`;
@@ -682,11 +708,12 @@ async function openAanmelding(c){
     if(/^https?:/i.test(c.mailId))openUrl(c.mailId);else toast('De mail is nog niet gevonden in het gedeelde postvak. Een nieuw doorgestuurde mail is soms pas na een paar minuten vindbaar.',6000);return}
   try{const id=MB().convertToEwsId(c.mailId,Office.MailboxEnums.RestVersion.v2_0);MB().displayMessageForm(id)}catch(e){toast('De aanmeldmail kon niet worden geopend. Hij staat in het postvak van degene die hem heeft toegewezen.',5000)}}
 function openSheet(row){
-  const c=byRow(row);if(!c){state.open=null;return}state.open=c.row;
+  const c=byRow(row);if(!c){state.open=null;return}if(state.open!==c.row)state.gOpen=false;state.open=c.row;
   document.querySelector('.sheet')?.remove();
   const n=nextStep(c);const el=document.createElement('div');el.className='sheet';
   el.innerHTML=`<div class="sheet-head"><button class="btn" id="close" aria-label="Terug">←</button><h2>${esc(c.naam)}</h2></div>
   <div class="sheet-body">
+    <details class="gegevens" id="gegevens" ${state.gOpen?'open':''}><summary><b>Gegevens</b><span class="gs">${esc([c.beh||'geen behandelaar',c.passief?'passief':'',c.sessies?(+c.gehad||0)+'/'+c.sessies+' sessies':'',c.intakeDatum?'intake '+fmt(c.intakeDatum):'',c.eind?'einde ~'+fmt(c.eind):''].filter(Boolean).join(' · '))}</span></summary><div class="gbody">
 ${active(c)?`<label class="pasrow" for="s-pas"><input type="checkbox" id="s-pas" ${c.passief?'checked':''}><span><b>Passief</b><small>${c.passief&&c.pasDatum?'Sinds '+fmt(c.pasDatum)+'. ':''}Cliënt komt minder vaak en telt niet mee voor de plekken van ${esc(c.beh||'de behandelaar')}.</small></span></label>`:''}
     <div class="grid2">
       <div class="field" style="grid-column:1/-1"><label for="s-naam">Voornaam cliënt</label><input id="s-naam" data-f="${COL.naam}" value="${isTmp(c)?'':esc(c.naam)}" placeholder="${esc(c.naam)}">${c.afzender?`<span class="hint">Aanmelding van ${esc(c.afzender)}</span>`:''}</div>
@@ -702,6 +729,7 @@ ${active(c)?`<label class="pasrow" for="s-pas"><input type="checkbox" id="s-pas"
       <div class="field"><label for="s-eind">Verwachte einddatum</label><input id="s-eind" type="date" data-f="${COL.eind}" data-date="1" value="${c.eind}"></div>
     </div>
     <div class="field"><span class="fl">Aangemeld via</span>${viaBoxes(c,'s')}</div>
+    </div></details>
     ${!c.done[S_UPLOAD]&&c.mailId?`<div class="link"><span>Aanmeldformulier staat nog niet in James.</span><button class="btn" id="openMail">Open aanmelding</button></div>`:''}
     ${PHASES.map((p,i)=>{const ss=STEPS.filter(s=>s.p===i);if(!ss.length)return'';return `<div class="phase"><h3>${p}</h3>${ss.map(s=>{
       const na=s.ba&&!c.via.ba,dn=c.done[s.k],id='st-'+STEPS.indexOf(s);
@@ -712,11 +740,12 @@ ${active(c)?`<label class="pasrow" for="s-pas"><input type="checkbox" id="s-pas"
         ${s.k===S_AANTAL&&dn&&c.sessies?`<div class="dlrow">Aantal <b>${c.sessies}</b></div>`:''}
         ${s.dateCol&&!dn?`<div class="dlrow"><label for="sd-${STEPS.indexOf(s)}">${dateLabel(s.dateCol)}</label><input type="date" id="sd-${STEPS.indexOf(s)}" data-sdate="${esc(s.k)}" data-col="${esc(s.dateCol)}" value="${c[propOf[s.dateCol]]||''}"><span>vinkt de taak af</span></div>`:''}
         ${s.dateCol&&dn&&c[propOf[s.dateCol]]?`<div class="dlrow">${dateLabel(s.dateCol)} <b>${fmt(c[propOf[s.dateCol]])}</b></div>`:''}
-        ${!dn&&n&&n.k===s.k&&!s.dateCol&&s.k!==S_AANTAL?`<div class="dlrow"><label for="dl-${c.row}">Deadline</label><input type="date" id="dl-${c.row}" data-dl="1" value="${deadline(c,s)||''}">${dlChip(deadline(c,s))}</div>`:''}
+        ${!dn&&n&&n.k===s.k&&!s.dateCol&&s.k!==S_AANTAL?`<div class="dlrow"><label for="dl-${c.row}">Deadline</label><input type="date" id="dl-${c.row}" data-dl="1" value="${deadline(c,s)||''}">${dlChip(deadline(c,s))}</div>`:(!dn&&n&&n.k!==s.k&&openSteps(c).includes(s)&&s.k!==S_LAATSTE?`<div class="dlrow">Kan nu ook ${dlChip(deadline(c,s))}</div>`:'')}
       </div>`+extrasAfter(c,s.k)}).join('')}</div>`}).join('')}
     ${(c.extra||[]).filter(x=>!STEPS.some(s=>s.k===x.after)).length?`<div class="phase"><h3>Extra taken</h3>${extrasAfter(c,null)}</div>`:''}
   </div>`;
   $('#pane').appendChild(el);
+  el.querySelector('#gegevens').addEventListener('toggle',e=>{state.gOpen=e.target.open});
   el.querySelector('#close').onclick=()=>{state.open=null;state.addAt=null;el.remove();render()};
   const save=(obj,local,noCalc)=>run(async()=>{await setCells(c.row,obj);local();if(!noCalc)await recalc(c)},()=>openSheet(c.row));
   el.querySelector('[data-ritme]')?.addEventListener('change',e=>{const v=+e.target.value;run(async()=>{await ensureCol(COL.ritme,'');const cc=byRow(c.row)||c;await setCells(cc.row,{[COL.ritme]:v});cc.ritme=v;c.ritme=v;await recalc(cc);c.eind=cc.eind},()=>openSheet(c.row))});
@@ -924,6 +953,7 @@ function bind(){
   $('#detailAtt')?.addEventListener('click',fromMail);
   document.querySelectorAll('[data-tview]').forEach(b=>b.onclick=()=>{state.tview=b.dataset.tview;render()});
   document.querySelectorAll('[data-tcat]').forEach(d=>d.addEventListener('toggle',()=>{state.tcatOpen[d.dataset.tcat]=d.open}));
+  document.querySelectorAll('[data-fmenu]').forEach(d=>d.addEventListener('toggle',()=>{state.fOpen[d.dataset.fmenu]=d.open}));
   document.querySelectorAll('[data-sect]').forEach(d=>d.addEventListener('toggle',()=>{state.sectOpen[d.dataset.sect]=d.open}));
   $('#offNo')?.addEventListener('click',()=>{notOffer[curId()]=true;render()});
   $('#offOk')?.addEventListener('click',()=>{const rows=[...document.querySelectorAll('[data-offc]:checked')].map(x=>+x.dataset.offc);
