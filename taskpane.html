@@ -420,6 +420,7 @@ async function loadAll(){
   // instellingen
   setHdr=se.values[0];T=[];cap={};mail={};SHARED='';
   MAP='';MAPOWNER='';se.values.forEach(r=>{const a=String(r[0]),b=String(r[1]||'').trim();if(/gedeeld postvak/i.test(a))SHARED=b;else if(/gedeelde map/i.test(a))MAP=b;else if(/postvak van|eigenaar/i.test(a))MAPOWNER=b});
+  if(!MAP&&!SHARED)MAP='Aanmeldingen';
   for(let i=1;i<se.values.length;i++){const r=se.values[i];if(!String(r[0]).trim())break;const t=String(r[0]).trim();T.push(t);cap[t]=+r[1]||0;mail[t]={addr:String(r[3]||'').trim(),row:i+1}}
   // caseload
   const m=String(cs.address).match(/!\$?([A-Z]+)\$?(\d+)/);start={col:letterIdx(m[1]),row:+m[2]};
@@ -779,15 +780,19 @@ async function resolveLink(c){c.resolving=true;try{const tok=c.mailId.slice(5);
   const m=r&&r.value&&r.value[0];if(m&&m.webLink){c.mailId=m.webLink;await setCells(c.row,{[COL.mail]:m.webLink})}}catch(e){console.warn(e)}c.resolving=false}
 async function openAanmelding(c){
   if(state.demo){toast(c.mailId.startsWith('map:')?'Testmodus: hier opent de aanmeldmail in de gedeelde map.':'Testmodus: hier opent de doorgestuurde mail in het gedeelde postvak.',4000);return}
-  if(c.mailId.startsWith('map:')){const id=c.mailId.slice(4);let me='';try{me=(Office.context.mailbox.userProfile.emailAddress||'').toLowerCase()}catch(e){}
-    if(!MAPOWNER||me===MAPOWNER.toLowerCase()){try{MB().displayMessageForm(MB().convertToEwsId(id,Office.MailboxEnums.RestVersion.v2_0));return}catch(e){}}
-    try{const m=await g(`/users/${encodeURIComponent(MAPOWNER||'me')}/messages/${id}?$select=webLink`);openUrl(m.webLink)}
-    catch(e){toast(e.status===404?'De mail staat niet meer in de gedeelde map, of de map is (nog) niet met je gedeeld.':'De aanmeldmail kon niet worden geopend: '+e.message,6000)}
+  if(c.mailId.startsWith('map:')){await act(async()=>{const raw=c.mailId.slice(4),bar=raw.indexOf('|'),id=bar>0?raw.slice(bar+1):raw;
+    const owners=[...new Set([bar>0?raw.slice(0,bar):'',MAPOWNER,...T.map(t=>mail[t]&&mail[t].addr)].filter(Boolean))];
+    let mine=null;try{mine=await g(`/me/messages/${id}?$select=id,webLink`)}catch(e){}
+    if(mine){try{MB().displayMessageForm(MB().convertToEwsId(id,Office.MailboxEnums.RestVersion.v2_0));return}catch(e){openUrl(mine.webLink);return}}
+    for(const o of owners){try{const m=await g(`/users/${encodeURIComponent(o)}/messages/${id}?$select=webLink`);if(m&&m.webLink){openUrl(m.webLink);return}}catch(e){}}
+    toast('De aanmeldmail is niet gevonden. Hij is misschien handmatig verplaatst of verwijderd, of de map Aanmeldingen is (nog) niet met je gedeeld.',7000)});
     return}
   if(/^https?:/i.test(c.mailId)){openUrl(c.mailId);return}
   if(c.mailId.startsWith('zoek:')){if(!c.resolving)await resolveLink(c);
     if(/^https?:/i.test(c.mailId))openUrl(c.mailId);else toast('De mail is nog niet gevonden in het gedeelde postvak. Een nieuw doorgestuurde mail is soms pas na een paar minuten vindbaar.',6000);return}
-  try{const id=MB().convertToEwsId(c.mailId,Office.MailboxEnums.RestVersion.v2_0);MB().displayMessageForm(id)}catch(e){toast('De aanmeldmail kon niet worden geopend. Hij staat in het postvak van degene die hem heeft toegewezen.',5000)}}
+  await act(async()=>{let mine=null;try{mine=await g(`/me/messages/${c.mailId}?$select=id,webLink`)}catch(e){}
+    if(mine){try{MB().displayMessageForm(MB().convertToEwsId(c.mailId,Office.MailboxEnums.RestVersion.v2_0))}catch(e){openUrl(mine.webLink)}return}
+    toast('Deze aanmeldmail staat in het postvak van degene die hem heeft toegewezen en is niet naar de map Aanmeldingen verplaatst, dus je kunt hem hier niet openen.',7000)})}
 function openSheet(row){
   const c=byRow(row);if(!c){state.open=null;return}if(state.open!==c.row)state.gOpen=false;state.open=c.row;
   document.querySelector('.sheet')?.remove();
@@ -957,7 +962,9 @@ async function fromMail(){const it=curItem();
 async function findFolder(name){const q=encodeURIComponent(`displayName eq '${name.replace(/'/g,"''")}'`);
   let r=await g(`/me/mailFolders?$filter=${q}`);if(r.value&&r.value[0])return r.value[0].id;
   r=await g(`/me/mailFolders/inbox/childFolders?$filter=${q}`);if(r.value&&r.value[0])return r.value[0].id;
-  return (await g('/me/mailFolders',{method:'POST',body:{displayName:name}})).id}
+  const top=await g('/me/mailFolders?$top=100&$select=id,displayName,childFolderCount');
+  for(const f of top.value||[]){if(!f.childFolderCount)continue;const c=await g(`/me/mailFolders/${f.id}/childFolders?$filter=${q}`);if(c.value&&c.value[0])return c.value[0].id}
+  throw new Error(`De map "${name}" is niet gevonden in dit postvak. Maak hem aan (en deel hem) of controleer de naam in de Excel (blad Instellingen).`)}
 async function assign(){
   readDraft();const d=state.draft,naam=(d.naam||'').trim()||tmpName(d.datum);
   if(!d.beh){toast('Kies eerst een behandelaar.');return}
@@ -988,7 +995,7 @@ async function assign(){
         if(m.flag&&m.flag.flagStatus==='flagged')body.flag={flagStatus:'complete'};
         if(Object.keys(body).length){await g(`/me/messages/${restId}`,{method:'PATCH',body});if(body.categories)log.push('gemarkeerd als verwerkt');if(body.flag)log.push('de vlag staat op voltooid')}}
       if(useMap){const fid=await findFolder(MAP);
-        const moved=await g(`/me/messages/${restId}/move`,{method:'POST',body:{destinationId:fid}});restId=moved.id;link='map:'+moved.id;try{await g(`/me/messages/${moved.id}`,{method:'PATCH',body:{isRead:false}})}catch(e){}log.push('naar de gedeelde map verplaatst');}
+        const moved=await g(`/me/messages/${restId}/move`,{method:'POST',body:{destinationId:fid}});restId=moved.id;let own='';try{own=Office.context.mailbox.userProfile.emailAddress||''}catch(e){}link='map:'+(own?own+'|':'')+moved.id;try{await g(`/me/messages/${moved.id}`,{method:'PATCH',body:{isRead:false}})}catch(e){}log.push('naar de gedeelde map verplaatst');}
       if(d.move){
         const f=await g(`/me/mailFolders?$filter=${encodeURIComponent(`displayName eq '${FOLDER}'`)}`);
         const fid=f.value[0]?f.value[0].id:(await g('/me/mailFolders',{method:'POST',body:{displayName:FOLDER}})).id;
