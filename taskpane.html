@@ -321,11 +321,11 @@ const DEMO_STEPS=[
  ['Formulieren in James','Aanmeld- en toestemmingsformulier uploaden in James',0,'B',3,'d','vorige','',0],
  ['Intake gepland','Intake inplannen',1,'B',5,'w','toewijzing','Datum intake',0],
  ['Bevestigingsmail intake verzonden','Bevestigingsmail intake verzenden',1,'B',0,'w','vorige','',0],
- ['Behandelplan + doelen','Behandelplan en doelen opstellen',1,'B',7,'d','intake','',0],
  ['Intake in James','Intakeverslag uploaden in James',1,'B',3,'d','intake','',0],
  ['Aantal behandelingen bepaald','Aantal behandelingen bepalen',1,'B',3,'d','intake','',0],
  ['Offerte verzonden','Offerte versturen',1,'S',3,'d','vorige','',0],
  ['Offerte akkoord','Akkoord op offerte binnenhalen',1,'S',10,'d','vorige','',0],
+ ['Behandelplan + doelen','Behandelplan en doelen opstellen',2,'B',7,'d','start','',0],
  ['1e behandeling gepland','Eerste behandeling inplannen',2,'B',2,'w','vorige','Startdatum traject',0],
  ['Bedrijfsarts ingelicht behandeldoel','Bedrijfsarts informeren over behandeldoel',2,'B',5,'w','start','',1],
  ['Laatste behandeling geweest','Laatste behandeling geven',3,'B',null,'d','eind','',0],
@@ -410,6 +410,13 @@ async function loadAll(){
     return{k,l:String(r[si('Taak in de toepassing')]||k),p:Math.max(0,PHASES.indexOf(String(r[si('Fase')]).trim())),
       w:String(r[si('Wie')]).trim()==='Susanne'?'S':'B',t:tv===''||tv==null?null:+tv,unit:si('Eenheid')>=0&&/werk/i.test(String(r[si('Eenheid')]))?'w':'d',dateCol:dc,
       base:base.includes('aanmeld')?'aanmelding':base.includes('toewijz')?'toewijzing':base.includes('intake')?'intake':/1e|eerste|start/.test(base)?'start':base.includes('eind')?'eind':'vorige',ba:truthy(r[si('Alleen bij bedrijfsarts')]),...(si('Mag starten na')>=0?{after:String(r[si('Mag starten na')]||'').trim()}:{}),cat:si('Categorie')>=0?String(r[si('Categorie')]||'').trim():''}});
+  // eenmalig: behandelplan naar de startfase (na offerte akkoord)
+  if(!store.get('mig-bp1')){try{const rows=st.values.slice(1),fi=si('Fase'),vi=si('Volgorde'),bi=si('Termijn telt vanaf'),ki=si('Kolom in Caseload');
+    const ix=rows.findIndex(r=>String(r[ki]).trim()==='Behandelplan + doelen'),ak=rows.find(r=>String(r[ki]).trim()===S_AKK);
+    if(ix>=0&&ak&&String(rows[ix][fi]).trim()!=='Startfase'){const av=+ak[vi]||0,nx=rows.map(r=>+r[vi]||0).filter(v=>v>av).sort((a,b)=>a-b)[0];
+      const row=[...rows[ix]];row[fi]='Startfase';row[vi]=nx!=null?(av+nx)/2:av+0.5;if(bi>=0)row[bi]='Startdatum traject';
+      await g(wb(`/tables/${STEPTABLE}/rows/itemAt(index=${ix})`),{method:'PATCH',body:{values:[row]}});store.set('mig-bp1',1);return loadAll()}
+    store.set('mig-bp1',1)}catch(e){console.warn('stappen bijwerken lukte niet',e)}}
   // instellingen
   setHdr=se.values[0];T=[];cap={};mail={};SHARED='';
   MAP='';MAPOWNER='';se.values.forEach(r=>{const a=String(r[0]),b=String(r[1]||'').trim();if(/gedeeld postvak/i.test(a))SHARED=b;else if(/gedeelde map/i.test(a))MAP=b;else if(/postvak van|eigenaar/i.test(a))MAPOWNER=b});
@@ -451,7 +458,7 @@ async function setSetting(addr,val){if(state.demo)return;await g(wb(`/worksheets
 /* ================= logica ================= */
 const stepsFor=c=>STEPS.filter(s=>!s.ba||c.via.ba);
 // Sommige stappen mogen tegelijk met andere: ze wachten alleen op hun 'anker'-stap.
-const PAR_DEFAULT={'Intake gepland':S_NAAR,'Bevestigingsmail intake verzonden':'Intake gepland','Bedrijfsarts ingelicht behandeldoel':S_AKK};
+const PAR_DEFAULT={'Intake gepland':S_NAAR,'Bevestigingsmail intake verzonden':'Intake gepland','Behandelplan + doelen':S_AKK,'1e behandeling gepland':S_AKK,'Bedrijfsarts ingelicht behandeldoel':S_AKK};
 const afterOf=s=>s.after!==undefined?s.after:(PAR_DEFAULT[s.k]||'');
 function canStart(c,s,list){const a=afterOf(s);if(a&&list.some(x=>x.k===a))return !!c.done[a];
   const i=list.indexOf(s);return list.slice(0,i).every(x=>c.done[x.k])}
