@@ -119,6 +119,7 @@ section{display:flex;flex-direction:column;gap:12px}
 .todo .tt{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:none;border:0;padding:6px 0;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
 .todo .tt .lw{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .todo .tnote{font-size:11.5px;color:var(--muted);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.todo .links{display:flex;gap:4px 16px;flex-wrap:wrap}
 .todo .acts{display:flex;gap:6px;flex-wrap:wrap}
 .todo .act{display:inline-flex;gap:6px;align-items:center;font:inherit;font-size:12.5px;font-weight:700;border:1px solid var(--line);border-radius:16px;background:var(--pane);color:var(--ink);padding:5px 11px;cursor:pointer}
 .todo .act:hover{border-color:var(--accent)}
@@ -665,13 +666,13 @@ const catOf=it=>it.x?'Overig':((it.s.cat&&CATS.includes(it.s.cat))?it.s.cat:(CAT
 /* ---- opmerkingen per to do ---- */
 const noteOf=(c,k)=>String((c.notes||{})[k]||'').trim();
 const noteLine=(c,k)=>noteOf(c,k)?`<span class="tnote">💬 ${esc(noteOf(c,k))}</span>`:'';
-const noteField=(c,k)=>`<span class="notef"><input type="text" maxlength="140" data-note="${c.row}" data-nk="${esc(k)}" value="${esc(noteOf(c,k))}" placeholder="Opmerking of status, bijv. wacht op handtekening" aria-label="Opmerking bij deze taak"></span><span class="hint">Kort houden, zonder medische details: dit komt in de Excel.</span>`;
+const noteField=(c,k)=>`<span class="notef"><input type="text" maxlength="140" data-note="${c.row}" data-nk="${esc(k)}" value="${esc(noteOf(c,k))}" placeholder="Opmerking (kort, geen medische details)" aria-label="Opmerking bij deze taak"></span>`;
 async function saveNote(row,k,v){const c0=byRow(row);if(!c0)return;v=v.trim();if(noteOf(c0,k)===v)return;
   await run(async()=>{await ensureCol(COL.notes,'');const c=byRow(row)||c0;const n={...(c.notes||{})};if(v)n[k]=v;else delete n[k];
     await setCells(c.row,{[COL.notes]:JSON.stringify(n)});c.notes=n;toast(v?'Opmerking opgeslagen.':'Opmerking verwijderd.')})}
 /* ---- acties bij een to do ---- */
 const FORM_DIR='Alles wat wij willen delen met elkaar',FORM_NAME='Toestemmingsformulier Hart Psychologen.docx';
-const ACTIONS={'Toestemmingsformulier volledig':[{id:'formMail',ic:'✉️',l:'Stel conceptmail op'},{id:'formOpen',ic:'📄',l:'Open in OneDrive'}]};
+const ACTIONS={'Toestemmingsformulier volledig':[{id:'formMail',ic:'✉️',l:'Conceptmail'},{id:'formOpen',ic:'📄',l:'OneDrive'}]};
 const encPath=p=>p.split('/').map(encodeURIComponent).join('/');
 async function formItem(){if(state.formItem)return state.formItem;let it=null;
   try{it=await g(`/me/drive/root:/${encPath(FORM_DIR+'/'+FORM_NAME)}`)}catch(e){if(e.status!==404)throw e}
@@ -699,7 +700,7 @@ function todoRow(it){const c=it.c,who='';
   if(it.x){const x=it.x,key='x'+x.id,ex=state.tExp===key;
     return `<div class="todo ${ex?'ex':''}"><div class="tl"><input type="checkbox" id="tx-${esc(x.id)}" data-xdone="${c.row}" data-id="${esc(x.id)}" aria-label="${esc(x.l)} afvinken">
     <button class="tt" data-texp="${esc(key)}" aria-expanded="${ex}" title="${esc(x.l)}"><span class="lw"><span class="lab">${esc(x.l)}</span>${noteLine(c,'x:'+x.id)}</span><span class="who">${esc(c.naam)}${who}</span>${dlShort(it.d)}</button></div>
-    ${ex?`<div class="tx"><span class="chip">extra taak</span>${noteField(c,'x:'+x.id)}<button class="go" data-open="${c.row}">Open ${esc(c.naam)} →</button></div>`:''}</div>`}
+    ${ex?`<div class="tx"><span class="chip">extra taak</span><span class="links"><button class="go" data-open="${c.row}">Open ${esc(c.naam)} →</button></span>${noteField(c,'x:'+x.id)}</div>`:''}</div>`}
   const n=it.s,key=c.row+'|'+n.k,ex=state.tExp===key,pick=n.dateCol||n.k===S_AANTAL,fix=isTmp(c)&&it.who!=='Susanne';
   return `<div class="todo ${ex?'ex':''}"><div class="tl">${pick?`<button class="pick" data-texp="${esc(key)}" aria-label="${esc(n.l)}: ${n.dateCol?'datum kiezen':'aantal kiezen'}">${n.dateCol?'📅':'#'}</button>`:`<input type="checkbox" id="td-${c.row}-${STEPS.indexOf(n)}" data-done="${c.row}" data-k="${esc(n.k)}" aria-label="${esc(n.l)} afvinken">`}
     <button class="tt" data-texp="${esc(key)}" aria-expanded="${ex}" title="${esc(n.l)}"><span class="lw"><span class="lab">${esc(n.l)}</span>${noteLine(c,n.k)}</span><span class="who">${fix?'<i class="dot" title="Naam nog invullen"></i>':''}${esc(c.naam)}${who}</span>${dlShort(it.d)}</button></div>
@@ -707,9 +708,8 @@ function todoRow(it){const c=it.c,who='';
     ${fix?`<span class="namefix"><input id="tn-${c.row}" data-tname="${c.row}" placeholder="Voornaam cliënt invullen" aria-label="Voornaam cliënt"><button class="btn" data-tnsave="${c.row}" style="padding:4px 10px">Opslaan</button></span>`:''}
     ${n.k===S_AANTAL?`<span class="dlrow" style="padding-left:0"><label for="ts-${c.row}">Aantal</label><select id="ts-${c.row}" data-tses="${c.row}"><option value="">Kies…</option><option>5</option><option>8</option><option>12</option></select></span>`:''}
     ${n.dateCol?`<span class="dlrow" style="padding-left:0"><label for="ti-${c.row}">${dateLabel(n.dateCol)}</label><input type="date" id="ti-${c.row}" data-tdate="${c.row}" data-k="${esc(n.k)}" data-col="${esc(n.dateCol)}"></span>`:''}
-    ${(ACTIONS[n.k]||[]).length?`<span class="acts">${ACTIONS[n.k].map(a=>`<button class="act" data-act="${a.id}" data-row="${c.row}"><span aria-hidden="true">${a.ic}</span>${a.l}</button>`).join('')}</span>`:''}
-    ${noteField(c,n.k)}
-    <button class="go" data-open="${c.row}">Open ${esc(c.naam)} →</button></div>`:''}</div>`}
+    <span class="links">${(ACTIONS[n.k]||[]).map(a=>`<button class="go" data-act="${a.id}" data-row="${c.row}">${a.l} →</button>`).join('')}<button class="go" data-open="${c.row}">Open ${esc(c.naam)} →</button></span>
+    ${noteField(c,n.k)}</div>`:''}</div>`}
 function viewTodo(){
   const items=todoItems(),nw=newFor(state.me);
   const newbox=nw.length?`<div class="newbox"><div class="lbl">Nieuw voor jou · ${nw.length}</div>${nw.map(c=>`<div class="item"><span><b>${esc(c.naam)}</b><span class="meta">${c.afzender?'van '+esc(c.afzender)+' · ':''}doorgezet ${fmt(c.toegewezen||c.datum)}</span></span>
