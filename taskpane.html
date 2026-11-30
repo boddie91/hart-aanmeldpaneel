@@ -645,7 +645,7 @@ async function bumpSes(row,d,force){const c0=byRow(row);if(!c0)return;
   if(d>0&&c0.lastSes===today&&!force){toast('Vandaag is al een sessie geregistreerd. Toch nog een? Doe dat in het detailscherm.',4500);return}
   await run(async()=>{await ensureCol(COL.gehad,'');await ensureCol(COL.lastses,'');await ensureCol(COL.ritme,'');await ensureCol(COL.sesdates,'');const c=byRow(row)||c0;
     const g=Math.max(0,(+c.gehad||0)+d);const dates=[...(c.sesDates||[])];if(d>0)dates.push(today);else dates.pop();const last=d>0?today:(dates[dates.length-1]||c.lastSes);
-    await setCells(c.row,{[COL.gehad]:g,[COL.lastses]:last?toSerial(last):'',[COL.sesdates]:JSON.stringify(dates.slice(-12))});c.gehad=g;c.lastSes=last;c.sesDates=dates.slice(-12);await recalc(c);
+    await setCells(c.row,{[COL.gehad]:g,[COL.lastses]:last?toSerial(last):'',[COL.sesdates]:JSON.stringify(dates.slice(-12))});if(d>0&&g===1&&!c.start){await setCells(c.row,{[COL.start]:toSerial(today)});c.start=today}c.gehad=g;c.lastSes=last;c.sesDates=dates.slice(-12);await recalc(c);
     toast(d>0?`Sessie ${g}${c.sessies?' van '+c.sessies:''} geregistreerd voor ${c.naam}.`:`${c.naam}: teruggezet naar ${g} sessies.`)},()=>{if(state.open)openSheet(state.open)})}
 function card(c){const n=nextStep(c);
   return `<div class="card" role="button" tabindex="0" data-open="${c.row}"><div class="row"><span class="namewrap"><span class="name">${esc(c.naam)}</span>${isTmp(c)?'<span class="chip tmp">Naam nog invullen</span>':''}${c.passief?'<span class="chip pas">Passief</span>':''}</span><span class="ini ${c.beh==='Susanne'?'s':''}" title="${esc(c.beh||'Geen behandelaar')}">${esc((c.beh||'?').charAt(0))}</span></div>
@@ -799,7 +799,6 @@ ${active(c)?`<label class="pasrow" for="s-pas"><input type="checkbox" id="s-pas"
       <div class="field"><label for="s-ses">Aantal behandelingen</label><select id="s-ses" data-f="${COL.ses}" data-num="1"><option value="">Kies…</option>${[5,8,12].map(x=>`<option ${+c.sessies===x?'selected':''}>${x}</option>`).join('')}</select></div>
       <div class="field"><label for="s-intake">Datum intake</label><input id="s-intake" type="date" data-f="${COL.intake}" data-date="1" value="${c.intakeDatum}"></div>
       <div class="field"><label for="s-datum">Datum aanmelding</label><input id="s-datum" type="date" data-f="${COL.datum}" data-date="1" value="${c.datum}"></div>
-      <div class="field"><label for="s-start">Startdatum traject</label><input id="s-start" type="date" data-f="${COL.start}" data-date="1" value="${c.start}"></div>
       <div class="field"><label for="s-eind">Verwachte einddatum</label><input id="s-eind" type="date" data-f="${COL.eind}" data-date="1" value="${c.eind}"></div>
     </div>
     <div class="field"><span class="fl">Aangemeld via</span>${viaBoxes(c,'s')}</div>
