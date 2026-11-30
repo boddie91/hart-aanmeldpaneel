@@ -672,7 +672,21 @@ async function saveNote(row,k,v){const c0=byRow(row);if(!c0)return;v=v.trim();if
     await setCells(c.row,{[COL.notes]:JSON.stringify(n)});c.notes=n;toast(v?'Opmerking opgeslagen.':'Opmerking verwijderd.')})}
 /* ---- acties bij een to do ---- */
 const FORM_DIR='Alles wat wij willen delen met elkaar',FORM_NAME='Toestemmingsformulier Hart Psychologen.docx';
-const ACTIONS={'Toestemmingsformulier volledig':[{id:'formMail',ic:'✉️',l:'Conceptmail'},{id:'formOpen',ic:'📄',l:'OneDrive'}]};
+const hasMail=c=>state.demo||!!c.mailId;
+const ACTIONS={'Cliënt in James':[{id:'aanm',l:'Aanmelding',show:hasMail}],
+  'Toestemmingsformulier volledig':[{id:'formMail',l:'Conceptmail'},{id:'formOpen',l:'OneDrive'}],
+  'Formulieren in James':[{id:'aanm',l:'Bijlage',show:hasMail}],
+  'Bevestigingsmail intake verzonden':[{id:'intakeMail',l:'Conceptmail'}]};
+const actsFor=(c,k)=>(ACTIONS[k]||[]).filter(a=>!a.show||a.show(c));
+const longDate=d=>d?new Date(d+'T12:00').toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'}):'[datum]';
+function intakeMailHtml(c){const nm=isTmp(c)?'':' '+esc(c.naam);
+  return `<p>Beste${nm},</p><p>Hierbij bevestig ik uw intakegesprek bij Hart Psychologen op <b>${esc(longDate(c.intakeDatum))}</b> om <b>[tijd]</b> uur.</p><p>Locatie: [adres]</p><p>Bent u onverhoopt verhinderd? Laat het mij dan zo snel mogelijk weten, dan plannen we een nieuwe afspraak.</p><p>Met vriendelijke groet,<br>${esc(state.me)}<br>Hart Psychologen</p>`}
+async function makeDraft(subject,html,att){
+  const m=await g('/me/messages',{method:'POST',body:{subject,body:{contentType:'HTML',content:html},toRecipients:[]}});
+  if(att)await g(`/me/messages/${m.id}/attachments`,{method:'POST',body:{'@odata.type':'#microsoft.graph.fileAttachment',...att}});
+  let shown=false;try{const mb=MB();if(mb&&mb.displayMessageForm){mb.displayMessageForm(mb.convertToEwsId(m.id,Office.MailboxEnums.RestVersion.v2_0));shown=true}}catch(e){}
+  if(!shown&&m.webLink)openUrl(m.webLink);
+  toast('Conceptmail staat klaar in je map Concepten. Vul nog het e-mailadres van de cliënt in.',6000)}
 const encPath=p=>p.split('/').map(encodeURIComponent).join('/');
 async function formItem(){if(state.formItem)return state.formItem;let it=null;
   try{it=await g(`/me/drive/root:/${encPath(FORM_DIR+'/'+FORM_NAME)}`)}catch(e){if(e.status!==404)throw e}
@@ -684,17 +698,16 @@ async function formItem(){if(state.formItem)return state.formItem;let it=null;
 function b64(buf){const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)}
 function formMailHtml(c){const nm=isTmp(c)?'':' '+esc(c.naam);
   return `<p>Beste${nm},</p><p>Hartelijk dank voor uw aanmelding bij Hart Psychologen. Om de behandeling te kunnen starten, hebben wij uw toestemming nodig. In de bijlage vindt u ons toestemmingsformulier.</p><p>Wilt u het formulier invullen, ondertekenen en terugsturen als antwoord op deze e-mail? U mag het ingevulde formulier ook meenemen naar de intake.</p><p>Heeft u vragen? Dan hoor ik het graag.</p><p>Met vriendelijke groet,<br>${esc(state.me)}<br>Hart Psychologen</p>`}
+async function act(fn){$('#pane').classList.add('busy');try{await fn()}catch(e){console.error(e);toast('Dat lukte niet: '+e.message,6000)}finally{$('#pane').classList.remove('busy')}}
 async function doAction(id,row){const c=byRow(row);if(!c)return;
-  if(state.demo){toast(id==='formMail'?'Testmodus: hier opent een conceptmail met het lege toestemmingsformulier als bijlage.':'Testmodus: hier opent het toestemmingsformulier in OneDrive.',4500);return}
-  if(id==='formOpen'){await run(async()=>{const it=await formItem();openUrl(it.webUrl)});return}
-  if(id==='formMail'){await run(async()=>{const it=await formItem();
+  if(id==='aanm'){openAanmelding(c);return}
+  if(state.demo){toast({formMail:'Testmodus: hier opent een conceptmail met het lege toestemmingsformulier als bijlage.',formOpen:'Testmodus: hier opent het toestemmingsformulier in OneDrive.',intakeMail:'Testmodus: hier opent een conceptmail om de intake te bevestigen.'}[id],4500);return}
+  if(id==='formOpen'){await act(async()=>{const it=await formItem();openUrl(it.webUrl)});return}
+  if(id==='intakeMail'){await act(()=>makeDraft('Bevestiging intake Hart Psychologen',intakeMailHtml(c)));return}
+  if(id==='formMail'){await act(async()=>{const it=await formItem();
     const url=it['@microsoft.graph.downloadUrl']||(await g(`/drives/${it.parentReference.driveId}/items/${it.id}`))['@microsoft.graph.downloadUrl'];
     const buf=await (await fetch(url)).arrayBuffer();
-    const m=await g('/me/messages',{method:'POST',body:{subject:'Toestemmingsformulier Hart Psychologen',body:{contentType:'HTML',content:formMailHtml(c)},toRecipients:[]}});
-    await g(`/me/messages/${m.id}/attachments`,{method:'POST',body:{'@odata.type':'#microsoft.graph.fileAttachment',name:FORM_NAME,contentType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',contentBytes:b64(buf)}});
-    let shown=false;try{const mb=MB();if(mb&&mb.displayMessageForm){mb.displayMessageForm(mb.convertToEwsId(m.id,Office.MailboxEnums.RestVersion.v2_0));shown=true}}catch(e){}
-    if(!shown&&m.webLink)openUrl(m.webLink);
-    toast('Conceptmail staat klaar in je map Concepten. Vul nog het e-mailadres van de cliënt in.',6000)})}}
+    await makeDraft('Toestemmingsformulier Hart Psychologen',formMailHtml(c),{name:FORM_NAME,contentType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',contentBytes:b64(buf)})})}}
 function dlShort(d){if(!d)return'';if(d<today)return`<span class="dd late">${fmt(d)}</span>`;if(d===today)return`<span class="dd today">vandaag</span>`;return`<span class="dd">${fmt(d)}</span>`}
 function todoRow(it){const c=it.c,who='';
   if(it.x){const x=it.x,key='x'+x.id,ex=state.tExp===key;
@@ -708,7 +721,7 @@ function todoRow(it){const c=it.c,who='';
     ${fix?`<span class="namefix"><input id="tn-${c.row}" data-tname="${c.row}" placeholder="Voornaam cliënt invullen" aria-label="Voornaam cliënt"><button class="btn" data-tnsave="${c.row}" style="padding:4px 10px">Opslaan</button></span>`:''}
     ${n.k===S_AANTAL?`<span class="dlrow" style="padding-left:0"><label for="ts-${c.row}">Aantal</label><select id="ts-${c.row}" data-tses="${c.row}"><option value="">Kies…</option><option>5</option><option>8</option><option>12</option></select></span>`:''}
     ${n.dateCol?`<span class="dlrow" style="padding-left:0"><label for="ti-${c.row}">${dateLabel(n.dateCol)}</label><input type="date" id="ti-${c.row}" data-tdate="${c.row}" data-k="${esc(n.k)}" data-col="${esc(n.dateCol)}"></span>`:''}
-    <span class="links">${(ACTIONS[n.k]||[]).map(a=>`<button class="go" data-act="${a.id}" data-row="${c.row}">${a.l} →</button>`).join('')}<button class="go" data-open="${c.row}">Open ${esc(c.naam)} →</button></span>
+    <span class="links">${actsFor(c,n.k).map(a=>`<button class="go" data-act="${a.id}" data-row="${c.row}">${a.l} →</button>`).join('')}<button class="go" data-open="${c.row}">Open ${esc(c.naam)} →</button></span>
     ${noteField(c,n.k)}</div>`:''}</div>`}
 function viewTodo(){
   const items=todoItems(),nw=newFor(state.me);
