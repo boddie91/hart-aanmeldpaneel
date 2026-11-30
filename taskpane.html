@@ -679,35 +679,39 @@ const ACTIONS={'Cliënt in James':[{id:'aanm',l:'Aanmelding',show:hasMail}],
   'Bevestigingsmail intake verzonden':[{id:'intakeMail',l:'Conceptmail'}]};
 const actsFor=(c,k)=>(ACTIONS[k]||[]).filter(a=>!a.show||a.show(c));
 const longDate=d=>d?new Date(d+'T12:00').toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'}):'[datum]';
-function intakeMailHtml(c){const nm=isTmp(c)?'':' '+esc(c.naam);
-  return `<p>Beste${nm},</p><p>Hierbij bevestig ik uw intakegesprek bij Hart Psychologen op <b>${esc(longDate(c.intakeDatum))}</b> om <b>[tijd]</b> uur.</p><p>Locatie: [adres]</p><p>Bent u onverhoopt verhinderd? Laat het mij dan zo snel mogelijk weten, dan plannen we een nieuwe afspraak.</p><p>Met vriendelijke groet,<br>${esc(state.me)}<br>Hart Psychologen</p>`}
-async function makeDraft(subject,html,att){
+const ADRES=['Hart Psychologen','Scholtensteeg 1J',"'s-Heerenbroek (Zwolle)"];
+const INTAKE_BIJLAGEN=["Routebeschrijving Scholtensteeg 1J 's-Heerenbroek (Zwolle).pdf",'Info over Privacy voor cliënten Hart Psychologen Z.pdf'];
+function intakeMailHtml(c,tijd){const nm=isTmp(c)?'':' '+esc(c.naam),d=esc(longDate(c.intakeDatum)),t=tijd?esc(tijd):'[tijd]';
+  return `<p>Dag${nm},</p><p>Hierbij bevestig ik de afspraak die we zojuist maakten voor intake, op <b>${d} om ${t} uur</b> bij mij. Hieronder zie je ons adres staan. En, mocht je dat handig vinden: ik heb een routebeschrijving toegevoegd.</p><p>De intake duurt ongeveer een uur en na dit gesprek weten we goed of wij je kunnen helpen en op welke manier.</p><p>Graag tot ${d}.</p><p>Met vriendelijke groet,<br>${esc(state.me)}</p><p>${ADRES.map(esc).join('<br>')}</p>`}
+async function makeDraft(subject,html,atts){
   const m=await g('/me/messages',{method:'POST',body:{subject,body:{contentType:'HTML',content:html},toRecipients:[]}});
-  if(att)await g(`/me/messages/${m.id}/attachments`,{method:'POST',body:{'@odata.type':'#microsoft.graph.fileAttachment',...att}});
+  for(const att of [].concat(atts||[]))await g(`/me/messages/${m.id}/attachments`,{method:'POST',body:{'@odata.type':'#microsoft.graph.fileAttachment',...att}});
   let shown=false;try{const mb=MB();if(mb&&mb.displayMessageForm){mb.displayMessageForm(mb.convertToEwsId(m.id,Office.MailboxEnums.RestVersion.v2_0));shown=true}}catch(e){}
   if(!shown&&m.webLink)openUrl(m.webLink);
   toast('Conceptmail staat klaar in je map Concepten. Vul nog het e-mailadres van de cliënt in.',6000)}
 const encPath=p=>p.split('/').map(encodeURIComponent).join('/');
-async function formItem(){if(state.formItem)return state.formItem;let it=null;
-  try{it=await g(`/me/drive/root:/${encPath(FORM_DIR+'/'+FORM_NAME)}`)}catch(e){if(e.status!==404)throw e}
-  if(!it){try{const f=await g(`/me/drive/root:/${encPath(FORM_DIR)}`);const r=f&&f.remoteItem;if(r)it=await g(`/drives/${r.parentReference.driveId}/items/${r.id}:/${encodeURIComponent(FORM_NAME)}`)}catch(e){}}
-  if(!it){const q=await g(`/me/drive/search(q='${encodeURIComponent('Toestemmingsformulier Hart Psychologen')}')`);const h=(q.value||[]).find(x=>x.name===FORM_NAME);
+const fileCache={};
+async function driveFile(name){if(fileCache[name])return fileCache[name];let it=null;
+  try{it=await g(`/me/drive/root:/${encPath(FORM_DIR+'/'+name)}`)}catch(e){if(e.status!==404)throw e}
+  if(!it){try{const f=await g(`/me/drive/root:/${encPath(FORM_DIR)}`);const r=f&&f.remoteItem;if(r)it=await g(`/drives/${r.parentReference.driveId}/items/${r.id}:/${encodeURIComponent(name)}`)}catch(e){}}
+  if(!it){const q=await g(`/me/drive/search(q='${encodeURIComponent(name.replace(/\.[a-z]+$/i,'').replace(/'/g,"''"))}')`);const h=(q.value||[]).find(x=>x.name===name);
     if(h){const ri=h.remoteItem||h;it=await g(`/drives/${ri.parentReference.driveId}/items/${ri.id}`)}}
-  if(!it)throw new Error(`"${FORM_NAME}" is niet gevonden in OneDrive (map "${FORM_DIR}").`);
-  state.formItem=it;return it}
+  if(!it)throw new Error(`"${name}" is niet gevonden in OneDrive (map "${FORM_DIR}").`);
+  fileCache[name]=it;return it}
+const formItem=()=>driveFile(FORM_NAME);
+async function driveAtt(name,type){const it=await driveFile(name);
+  const url=it['@microsoft.graph.downloadUrl']||(await g(`/drives/${it.parentReference.driveId}/items/${it.id}`))['@microsoft.graph.downloadUrl'];
+  return{name,contentType:type,contentBytes:b64(await (await fetch(url)).arrayBuffer())}}
 function b64(buf){const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)}
 function formMailHtml(c){const nm=isTmp(c)?'':' '+esc(c.naam);
-  return `<p>Beste${nm},</p><p>Hartelijk dank voor uw aanmelding bij Hart Psychologen. Om de behandeling te kunnen starten, hebben wij uw toestemming nodig. In de bijlage vindt u ons toestemmingsformulier.</p><p>Wilt u het formulier invullen, ondertekenen en terugsturen als antwoord op deze e-mail? U mag het ingevulde formulier ook meenemen naar de intake.</p><p>Heeft u vragen? Dan hoor ik het graag.</p><p>Met vriendelijke groet,<br>${esc(state.me)}<br>Hart Psychologen</p>`}
+  return `<p>Dag${nm},</p><p>Fijn dat je bent aangemeld bij Hart Psychologen. Om met je traject te kunnen starten, hebben we jouw toestemming nodig. In de bijlage vind je ons toestemmingsformulier.</p><p>Wil je het formulier invullen, ondertekenen en terugsturen als antwoord op deze mail? Je mag het ingevulde formulier ook meenemen naar de intake.</p><p>Heb je vragen? Stel ze gerust.</p><p>Met vriendelijke groet,<br>${esc(state.me)}<br>Hart Psychologen</p>`}
 async function act(fn){$('#pane').classList.add('busy');try{await fn()}catch(e){console.error(e);toast('Dat lukte niet: '+e.message,6000)}finally{$('#pane').classList.remove('busy')}}
 async function doAction(id,row){const c=byRow(row);if(!c)return;
   if(id==='aanm'){openAanmelding(c);return}
   if(state.demo){toast({formMail:'Testmodus: hier opent een conceptmail met het lege toestemmingsformulier als bijlage.',formOpen:'Testmodus: hier opent het toestemmingsformulier in OneDrive.',intakeMail:'Testmodus: hier opent een conceptmail om de intake te bevestigen.'}[id],4500);return}
   if(id==='formOpen'){await act(async()=>{const it=await formItem();openUrl(it.webUrl)});return}
-  if(id==='intakeMail'){await act(()=>makeDraft('Bevestiging intake Hart Psychologen',intakeMailHtml(c)));return}
-  if(id==='formMail'){await act(async()=>{const it=await formItem();
-    const url=it['@microsoft.graph.downloadUrl']||(await g(`/drives/${it.parentReference.driveId}/items/${it.id}`))['@microsoft.graph.downloadUrl'];
-    const buf=await (await fetch(url)).arrayBuffer();
-    await makeDraft('Toestemmingsformulier Hart Psychologen',formMailHtml(c),{name:FORM_NAME,contentType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',contentBytes:b64(buf)})})}}
+  if(id==='intakeMail'){await act(async()=>{const atts=[];for(const f of INTAKE_BIJLAGEN)atts.push(await driveAtt(f,'application/pdf'));await makeDraft('Bevestiging intake Hart Psychologen',intakeMailHtml(c,(state.itime||{})[c.row]),atts)});return}
+  if(id==='formMail'){await act(async()=>makeDraft('Toestemmingsformulier Hart Psychologen',formMailHtml(c),await driveAtt(FORM_NAME,'application/vnd.openxmlformats-officedocument.wordprocessingml.document')))}}
 function dlShort(d){if(!d)return'';if(d<today)return`<span class="dd late">${fmt(d)}</span>`;if(d===today)return`<span class="dd today">vandaag</span>`;return`<span class="dd">${fmt(d)}</span>`}
 function todoRow(it){const c=it.c,who='';
   if(it.x){const x=it.x,key='x'+x.id,ex=state.tExp===key;
@@ -721,6 +725,7 @@ function todoRow(it){const c=it.c,who='';
     ${fix?`<span class="namefix"><input id="tn-${c.row}" data-tname="${c.row}" placeholder="Voornaam cliënt invullen" aria-label="Voornaam cliënt"><button class="btn" data-tnsave="${c.row}" style="padding:4px 10px">Opslaan</button></span>`:''}
     ${n.k===S_AANTAL?`<span class="dlrow" style="padding-left:0"><label for="ts-${c.row}">Aantal</label><select id="ts-${c.row}" data-tses="${c.row}"><option value="">Kies…</option><option>5</option><option>8</option><option>12</option></select></span>`:''}
     ${n.dateCol?`<span class="dlrow" style="padding-left:0"><label for="ti-${c.row}">${dateLabel(n.dateCol)}</label><input type="date" id="ti-${c.row}" data-tdate="${c.row}" data-k="${esc(n.k)}" data-col="${esc(n.dateCol)}"></span>`:''}
+    ${n.k==='Bevestigingsmail intake verzonden'?`<span class="dlrow" style="padding-left:0"><label for="it-${c.row}">Intake om</label><input type="time" id="it-${c.row}" data-itime="${c.row}" value="${esc((state.itime||{})[c.row]||'')}"><span>${esc(longDate(c.intakeDatum))}</span></span>`:''}
     <span class="links">${actsFor(c,n.k).map(a=>`<button class="go" data-act="${a.id}" data-row="${c.row}">${a.l} →</button>`).join('')}<button class="go" data-open="${c.row}">Open ${esc(c.naam)} →</button></span>
     ${noteField(c,n.k)}</div>`:''}</div>`}
 function viewTodo(){
@@ -1021,6 +1026,7 @@ function bind(){
   document.querySelectorAll('[data-tname]').forEach(i=>i.onkeydown=e=>{if(e.key==='Enter')document.querySelector(`[data-tnsave="${i.dataset.tname}"]`).click()});
   $('#quick')?.addEventListener('click',()=>startDraft('',null));
   $('#detailAtt')?.addEventListener('click',fromMail);
+  document.querySelectorAll('[data-itime]').forEach(i=>i.oninput=()=>{(state.itime=state.itime||{})[i.dataset.itime]=i.value});
   document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>doAction(b.dataset.act,+b.dataset.row));
   document.querySelectorAll('[data-note]').forEach(i=>{i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();i.blur()}};i.onchange=()=>saveNote(+i.dataset.note,i.dataset.nk,i.value)});
   document.querySelectorAll('[data-texp]').forEach(b=>b.onclick=()=>{state.tExp=state.tExp===b.dataset.texp?null:b.dataset.texp;render();setTimeout(()=>document.querySelector('.todo.ex input[type=date],.todo.ex select,.todo.ex [data-tname]')?.focus(),0)});
