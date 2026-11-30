@@ -117,6 +117,14 @@ section{display:flex;flex-direction:column;gap:12px}
 .todo input[type=checkbox]{width:17px;height:17px;accent-color:var(--ok);flex:none;margin:0}
 .todo .pick{flex:none;width:19px;height:19px;border:1.5px solid var(--muted);border-radius:4px;background:none;font-size:11px;line-height:1;padding:0;cursor:pointer;color:var(--muted);display:grid;place-items:center}
 .todo .tt{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:none;border:0;padding:6px 0;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.todo .tt .lw{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.todo .tnote{font-size:11.5px;color:var(--muted);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.todo .acts{display:flex;gap:6px;flex-wrap:wrap}
+.todo .act{display:inline-flex;gap:6px;align-items:center;font:inherit;font-size:12.5px;font-weight:700;border:1px solid var(--line);border-radius:16px;background:var(--pane);color:var(--ink);padding:5px 11px;cursor:pointer}
+.todo .act:hover{border-color:var(--accent)}
+.todo .notef{display:flex;width:100%}
+.todo .notef input{flex:1;min-width:0;padding:5px 8px;font-size:12.5px}
+.todo .tx .hint{font-size:11px;color:var(--muted);margin-top:-4px}
 .todo .tt .lab{flex:1;min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:13.5px;line-height:1.3}
 .todo .tt .who{flex:none;max-width:28%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)}
 .todo .dd{flex:none;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;min-width:42px;text-align:right}
@@ -299,7 +307,7 @@ const PDFJS=[['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js
 const GRAPH='https://graph.microsoft.com/v1.0';
 const TABLE='tblCaseload', STEPTABLE='tblStappen', SHEET_SET='Instellingen', SHEET_CASE='Caseload';
 const FOLDER='Aanmeldingen verwerkt';
-const COL={naam:'Voornaam',beh:'Behandelaar',datum:'Datum aanmelding',intake:'Datum intake',ses:'Aantal behandelingen',start:'Startdatum traject',eind:'Verwachte einddatum',james:'Cliëntnr James',wg:'Via werkgever',ba:'Via bedrijfsarts',ov:'Via anders',dl:'Deadline volgende stap',mail:'Link aanmeldmail',afz:'Afzender aanmelding',msg:'Bericht-ID',toew:'Datum toewijzing',extra:'Extra taken',ritme:'Ritme (dagen)',sesdates:'Sessiedatums',gehad:'Sessies gehad',lastses:'Laatste sessie',pas:'Passief',pasd:'Passief sinds'};
+const COL={naam:'Voornaam',beh:'Behandelaar',datum:'Datum aanmelding',intake:'Datum intake',ses:'Aantal behandelingen',start:'Startdatum traject',eind:'Verwachte einddatum',james:'Cliëntnr James',wg:'Via werkgever',ba:'Via bedrijfsarts',ov:'Via anders',dl:'Deadline volgende stap',mail:'Link aanmeldmail',afz:'Afzender aanmelding',msg:'Bericht-ID',toew:'Datum toewijzing',extra:'Extra taken',ritme:'Ritme (dagen)',sesdates:'Sessiedatums',gehad:'Sessies gehad',lastses:'Laatste sessie',pas:'Passief',pasd:'Passief sinds',notes:'Opmerkingen'};
 const S_OFF='Offerte verzonden',S_AKK='Offerte akkoord',S_AANTAL='Aantal behandelingen bepaald',S_LAATSTE='Laatste behandeling geweest',S_NAAR='Aanmelding naar behandelaar',S_INTAKE='Intake gepland',S_UPLOAD='Formulieren in James',S_AF='Afgerond';
 const PHASES=['Aanmeldingsfase','Intakefase','Startfase','Behandelingsfase','Afrondingsfase'];
 const VIA=[['wg','Werkgever'],['ba','Bedrijfsarts'],['ov','Anders']];
@@ -329,7 +337,7 @@ function demoLoad(){
     via:{wg:true,ba:!!ba,ov:false},dl:'',mailId:'',passief:false,pasDatum:'',ritme:0,sesDates:[],gehad:0,lastSes:'',done:{},doneDate:{}};
     let d=c.datum;STEPS.filter(s=>!s.ba||ba).slice(0,n).forEach(s=>{d=add(d,2);if(d>today)d=today;c.done[s.k]=true;c.doneDate[s.k]=d});
     if(c.done['Intake gepland'])c.intakeDatum=add(c.doneDate['Intake gepland'],7);if(c.done['Aantal behandelingen bepaald'])c.sessies=12;
-    if(c.done['1e behandeling gepland'])c.start=add(c.doneDate['1e behandeling gepland'],5);c.toegewezen=c.doneDate[S_NAAR]||'';c.extra=[];return c};
+    if(c.done['1e behandeling gepland'])c.start=add(c.doneDate['1e behandeling gepland'],5);c.toegewezen=c.doneDate[S_NAAR]||'';c.extra=[];c.notes={};return c};
   state.clients=[mk(9001,'Noor','Jasmijn',1,2,0),mk(9002,'Bram','Susanne',0,6,1),mk(9003,'Fenna','Jasmijn',1,12,3),mk(9004,'Thijs','Jasmijn',1,18,6),
     mk(9005,'Lotte','Susanne',0,25,9),mk(9006,'Mees','Jasmijn',1,50,13,90),mk(9007,'Hanna','Jasmijn',1,90,13,40),mk(9008,'Ilse','Jasmijn',0,110,12,15)];
   state.emptyRows=[];state.rowCount=state.clients.length;}
@@ -419,6 +427,7 @@ async function loadAll(){
     c.afzender=String(v(COL.afz)).trim();c.msgId=String(v(COL.msg)).trim();c.toegewezen=fromCell(v(COL.toew));
     try{c.extra=JSON.parse(String(v(COL.extra))||'[]')}catch(e){c.extra=[]}if(!Array.isArray(c.extra))c.extra=[];
     c.passief=truthy(v(COL.pas));c.pasDatum=fromCell(v(COL.pasd));
+    try{c.notes=JSON.parse(String(v(COL.notes))||'{}')}catch(e){c.notes={}}if(!c.notes||typeof c.notes!=='object'||Array.isArray(c.notes))c.notes={};
     STEPS.forEach(s=>{c.done[s.k]=truthy(v(s.k));c.doneDate[s.k]=fromCell(v('Datum: '+s.k))});return c}).filter(c=>c.naam&&!c.done[S_AF]);
   state.rowCount=cs.values.length-1;
   state.emptyRows=cs.values.slice(1).map((r,i)=>({row:start.row+1+i,empty:!String(r[ix(COL.naam)]).trim()})).filter(x=>x.empty).map(x=>x.row);
@@ -653,19 +662,53 @@ const CAT_OF={'Aanmelding naar behandelaar':'Gegevens','Cliënt in James':'Gegev
   'Bedrijfsarts ingelicht behandeldoel':'Terugkoppelingen','Bedrijfsarts ingelicht afronding':'Terugkoppelingen',
   'Laatste behandeling geweest':'Afronding','Afgerond':'Afronding'};
 const catOf=it=>it.x?'Overig':((it.s.cat&&CATS.includes(it.s.cat))?it.s.cat:(CAT_OF[it.s.k]||'Overig'));
+/* ---- opmerkingen per to do ---- */
+const noteOf=(c,k)=>String((c.notes||{})[k]||'').trim();
+const noteLine=(c,k)=>noteOf(c,k)?`<span class="tnote">💬 ${esc(noteOf(c,k))}</span>`:'';
+const noteField=(c,k)=>`<span class="notef"><input type="text" maxlength="140" data-note="${c.row}" data-nk="${esc(k)}" value="${esc(noteOf(c,k))}" placeholder="Opmerking of status, bijv. wacht op handtekening" aria-label="Opmerking bij deze taak"></span><span class="hint">Kort houden, zonder medische details: dit komt in de Excel.</span>`;
+async function saveNote(row,k,v){const c0=byRow(row);if(!c0)return;v=v.trim();if(noteOf(c0,k)===v)return;
+  await run(async()=>{await ensureCol(COL.notes,'');const c=byRow(row)||c0;const n={...(c.notes||{})};if(v)n[k]=v;else delete n[k];
+    await setCells(c.row,{[COL.notes]:JSON.stringify(n)});c.notes=n;toast(v?'Opmerking opgeslagen.':'Opmerking verwijderd.')})}
+/* ---- acties bij een to do ---- */
+const FORM_DIR='Alles wat wij willen delen met elkaar',FORM_NAME='Toestemmingsformulier Hart Psychologen.docx';
+const ACTIONS={'Toestemmingsformulier volledig':[{id:'formMail',ic:'✉️',l:'Stel conceptmail op'},{id:'formOpen',ic:'📄',l:'Open in OneDrive'}]};
+const encPath=p=>p.split('/').map(encodeURIComponent).join('/');
+async function formItem(){if(state.formItem)return state.formItem;let it=null;
+  try{it=await g(`/me/drive/root:/${encPath(FORM_DIR+'/'+FORM_NAME)}`)}catch(e){if(e.status!==404)throw e}
+  if(!it){try{const f=await g(`/me/drive/root:/${encPath(FORM_DIR)}`);const r=f&&f.remoteItem;if(r)it=await g(`/drives/${r.parentReference.driveId}/items/${r.id}:/${encodeURIComponent(FORM_NAME)}`)}catch(e){}}
+  if(!it){const q=await g(`/me/drive/search(q='${encodeURIComponent('Toestemmingsformulier Hart Psychologen')}')`);const h=(q.value||[]).find(x=>x.name===FORM_NAME);
+    if(h){const ri=h.remoteItem||h;it=await g(`/drives/${ri.parentReference.driveId}/items/${ri.id}`)}}
+  if(!it)throw new Error(`"${FORM_NAME}" is niet gevonden in OneDrive (map "${FORM_DIR}").`);
+  state.formItem=it;return it}
+function b64(buf){const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)}
+function formMailHtml(c){const nm=isTmp(c)?'':' '+esc(c.naam);
+  return `<p>Beste${nm},</p><p>Hartelijk dank voor uw aanmelding bij Hart Psychologen. Om de behandeling te kunnen starten, hebben wij uw toestemming nodig. In de bijlage vindt u ons toestemmingsformulier.</p><p>Wilt u het formulier invullen, ondertekenen en terugsturen als antwoord op deze e-mail? U mag het ingevulde formulier ook meenemen naar de intake.</p><p>Heeft u vragen? Dan hoor ik het graag.</p><p>Met vriendelijke groet,<br>${esc(state.me)}<br>Hart Psychologen</p>`}
+async function doAction(id,row){const c=byRow(row);if(!c)return;
+  if(state.demo){toast(id==='formMail'?'Testmodus: hier opent een conceptmail met het lege toestemmingsformulier als bijlage.':'Testmodus: hier opent het toestemmingsformulier in OneDrive.',4500);return}
+  if(id==='formOpen'){await run(async()=>{const it=await formItem();openUrl(it.webUrl)});return}
+  if(id==='formMail'){await run(async()=>{const it=await formItem();
+    const url=it['@microsoft.graph.downloadUrl']||(await g(`/drives/${it.parentReference.driveId}/items/${it.id}`))['@microsoft.graph.downloadUrl'];
+    const buf=await (await fetch(url)).arrayBuffer();
+    const m=await g('/me/messages',{method:'POST',body:{subject:'Toestemmingsformulier Hart Psychologen',body:{contentType:'HTML',content:formMailHtml(c)},toRecipients:[]}});
+    await g(`/me/messages/${m.id}/attachments`,{method:'POST',body:{'@odata.type':'#microsoft.graph.fileAttachment',name:FORM_NAME,contentType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',contentBytes:b64(buf)}});
+    let shown=false;try{const mb=MB();if(mb&&mb.displayMessageForm){mb.displayMessageForm(mb.convertToEwsId(m.id,Office.MailboxEnums.RestVersion.v2_0));shown=true}}catch(e){}
+    if(!shown&&m.webLink)openUrl(m.webLink);
+    toast('Conceptmail staat klaar in je map Concepten. Vul nog het e-mailadres van de cliënt in.',6000)})}}
 function dlShort(d){if(!d)return'';if(d<today)return`<span class="dd late">${fmt(d)}</span>`;if(d===today)return`<span class="dd today">vandaag</span>`;return`<span class="dd">${fmt(d)}</span>`}
 function todoRow(it){const c=it.c,who='';
   if(it.x){const x=it.x,key='x'+x.id,ex=state.tExp===key;
     return `<div class="todo ${ex?'ex':''}"><div class="tl"><input type="checkbox" id="tx-${esc(x.id)}" data-xdone="${c.row}" data-id="${esc(x.id)}" aria-label="${esc(x.l)} afvinken">
-    <button class="tt" data-texp="${esc(key)}" aria-expanded="${ex}" title="${esc(x.l)}"><span class="lab">${esc(x.l)}</span><span class="who">${esc(c.naam)}${who}</span>${dlShort(it.d)}</button></div>
-    ${ex?`<div class="tx"><span class="chip">extra taak</span><button class="go" data-open="${c.row}">Open ${esc(c.naam)} →</button></div>`:''}</div>`}
+    <button class="tt" data-texp="${esc(key)}" aria-expanded="${ex}" title="${esc(x.l)}"><span class="lw"><span class="lab">${esc(x.l)}</span>${noteLine(c,'x:'+x.id)}</span><span class="who">${esc(c.naam)}${who}</span>${dlShort(it.d)}</button></div>
+    ${ex?`<div class="tx"><span class="chip">extra taak</span>${noteField(c,'x:'+x.id)}<button class="go" data-open="${c.row}">Open ${esc(c.naam)} →</button></div>`:''}</div>`}
   const n=it.s,key=c.row+'|'+n.k,ex=state.tExp===key,pick=n.dateCol||n.k===S_AANTAL,fix=isTmp(c)&&it.who!=='Susanne';
   return `<div class="todo ${ex?'ex':''}"><div class="tl">${pick?`<button class="pick" data-texp="${esc(key)}" aria-label="${esc(n.l)}: ${n.dateCol?'datum kiezen':'aantal kiezen'}">${n.dateCol?'📅':'#'}</button>`:`<input type="checkbox" id="td-${c.row}-${STEPS.indexOf(n)}" data-done="${c.row}" data-k="${esc(n.k)}" aria-label="${esc(n.l)} afvinken">`}
-    <button class="tt" data-texp="${esc(key)}" aria-expanded="${ex}" title="${esc(n.l)}"><span class="lab">${esc(n.l)}</span><span class="who">${fix?'<i class="dot" title="Naam nog invullen"></i>':''}${esc(c.naam)}${who}</span>${dlShort(it.d)}</button></div>
+    <button class="tt" data-texp="${esc(key)}" aria-expanded="${ex}" title="${esc(n.l)}"><span class="lw"><span class="lab">${esc(n.l)}</span>${noteLine(c,n.k)}</span><span class="who">${fix?'<i class="dot" title="Naam nog invullen"></i>':''}${esc(c.naam)}${who}</span>${dlShort(it.d)}</button></div>
     ${ex?`<div class="tx">${c.afzender&&isTmp(c)?`<span class="meta">Aanmelding van ${esc(c.afzender)}</span>`:''}
     ${fix?`<span class="namefix"><input id="tn-${c.row}" data-tname="${c.row}" placeholder="Voornaam cliënt invullen" aria-label="Voornaam cliënt"><button class="btn" data-tnsave="${c.row}" style="padding:4px 10px">Opslaan</button></span>`:''}
     ${n.k===S_AANTAL?`<span class="dlrow" style="padding-left:0"><label for="ts-${c.row}">Aantal</label><select id="ts-${c.row}" data-tses="${c.row}"><option value="">Kies…</option><option>5</option><option>8</option><option>12</option></select></span>`:''}
     ${n.dateCol?`<span class="dlrow" style="padding-left:0"><label for="ti-${c.row}">${dateLabel(n.dateCol)}</label><input type="date" id="ti-${c.row}" data-tdate="${c.row}" data-k="${esc(n.k)}" data-col="${esc(n.dateCol)}"></span>`:''}
+    ${(ACTIONS[n.k]||[]).length?`<span class="acts">${ACTIONS[n.k].map(a=>`<button class="act" data-act="${a.id}" data-row="${c.row}"><span aria-hidden="true">${a.ic}</span>${a.l}</button>`).join('')}</span>`:''}
+    ${noteField(c,n.k)}
     <button class="go" data-open="${c.row}">Open ${esc(c.naam)} →</button></div>`:''}</div>`}
 function viewTodo(){
   const items=todoItems(),nw=newFor(state.me);
@@ -749,6 +792,7 @@ ${active(c)?`<label class="pasrow" for="s-pas"><input type="checkbox" id="s-pas"
       if(na)return `<div class="step na"><input type="checkbox" disabled aria-label="${esc(s.l)}"><label>${esc(s.l)}</label><span class="when">vervalt</span></div>`+extrasAfter(c,s.k);
       return `<div class="step ${dn?'done':''}"><input type="checkbox" id="${id}" data-step="${esc(s.k)}" ${dn?'checked':''}><label for="${id}">${esc(s.l)}</label>
         ${dn?`<span class="when">✓ ${c.doneDate[s.k]?fmt(c.doneDate[s.k]):''}</span>`:`<span class="chip ${s.w==='S'?'s':'b'}">${esc(owner(c,s))}</span>`}
+        ${!dn&&noteOf(c,s.k)?`<div class="dlrow">💬 ${esc(noteOf(c,s.k))}</div>`:''}
         ${s.k===S_AANTAL&&!dn?`<div class="dlrow"><label for="ss-${c.row}">Aantal</label><select id="ss-${c.row}" data-sses="1"><option value="">Kies…</option>${[5,8,12].map(x=>`<option ${+c.sessies===x?'selected':''}>${x}</option>`).join('')}</select><span>vinkt de taak af</span></div>`:''}
         ${s.k===S_AANTAL&&dn&&c.sessies?`<div class="dlrow">Aantal <b>${c.sessies}</b></div>`:''}
         ${s.dateCol&&!dn?`<div class="dlrow"><label for="sd-${STEPS.indexOf(s)}">${dateLabel(s.dateCol)}</label><input type="date" id="sd-${STEPS.indexOf(s)}" data-sdate="${esc(s.k)}" data-col="${esc(s.dateCol)}" value="${c[propOf[s.dateCol]]||''}"><span>vinkt de taak af</span></div>`:''}
@@ -964,7 +1008,9 @@ function bind(){
   document.querySelectorAll('[data-tname]').forEach(i=>i.onkeydown=e=>{if(e.key==='Enter')document.querySelector(`[data-tnsave="${i.dataset.tname}"]`).click()});
   $('#quick')?.addEventListener('click',()=>startDraft('',null));
   $('#detailAtt')?.addEventListener('click',fromMail);
-  document.querySelectorAll('[data-texp]').forEach(b=>b.onclick=()=>{state.tExp=state.tExp===b.dataset.texp?null:b.dataset.texp;render();setTimeout(()=>document.querySelector('.todo.ex input:not([type=checkbox]),.todo.ex select')?.focus(),0)});
+  document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>doAction(b.dataset.act,+b.dataset.row));
+  document.querySelectorAll('[data-note]').forEach(i=>{i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();i.blur()}};i.onchange=()=>saveNote(+i.dataset.note,i.dataset.nk,i.value)});
+  document.querySelectorAll('[data-texp]').forEach(b=>b.onclick=()=>{state.tExp=state.tExp===b.dataset.texp?null:b.dataset.texp;render();setTimeout(()=>document.querySelector('.todo.ex input[type=date],.todo.ex select,.todo.ex [data-tname]')?.focus(),0)});
   document.querySelectorAll('[data-tview]').forEach(b=>b.onclick=()=>{state.tview=b.dataset.tview;render()});
   document.querySelectorAll('[data-tcat]').forEach(d=>d.addEventListener('toggle',()=>{state.tcatOpen[d.dataset.tcat]=d.open}));
   document.querySelectorAll('[data-fmenu]').forEach(d=>d.addEventListener('toggle',()=>{state.fOpen[d.dataset.fmenu]=d.open}));
