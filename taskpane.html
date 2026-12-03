@@ -463,7 +463,9 @@ const PAR_DEFAULT={'Intake gepland':S_NAAR,'Bevestigingsmail intake verzonden':'
 const afterOf=s=>s.after!==undefined?s.after:(PAR_DEFAULT[s.k]||'');
 function canStart(c,s,list){const a=afterOf(s);if(a&&list.some(x=>x.k===a))return !!c.done[a];
   const i=list.indexOf(s);return list.slice(0,i).every(x=>c.done[x.k])}
-const openSteps=c=>{const l=stepsFor(c);return l.filter(s=>!c.done[s.k]&&canStart(c,s,l))};
+// stappen die vanaf de intake tellen, verschijnen pas op de intakedatum
+const notYet=(c,s)=>s.base==='intake'&&!!c.intakeDatum&&c.intakeDatum>today;
+const openSteps=c=>{const l=stepsFor(c);return l.filter(s=>!c.done[s.k]&&canStart(c,s,l)&&!notYet(c,s))};
 const nextStep=c=>openSteps(c)[0]||stepsFor(c).find(s=>!c.done[s.k]);
 const owner=(c,s)=>s.w==='S'?'Susanne':(c.beh||'?');
 const isAf=c=>STEPS.some(s=>s.k===S_AF)?c.done[S_AF]:!nextStep(c);
